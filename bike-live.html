@@ -50,14 +50,40 @@ input[type=text]{width:100%;background:var(--bg);color:var(--text);border:1px so
 .cue{font-size:15px;font-weight:600}
 .cue.up{color:var(--hr)}.cue.down{color:var(--cad)}.cue.ok{color:var(--ok)}
 #profile{height:170px;margin-top:10px}
+.scenery{margin-bottom:10px}
+.scenery[hidden]{display:none}
+.stage{position:relative;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+.stage video,#ytWrap,#ytWrap iframe{position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:cover}
+#ytWrap{pointer-events:none}
+.stage .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--muted);padding:20px}
+.hud{position:absolute;padding:8px 12px;background:rgba(0,0,0,.5);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border-radius:10px;color:#fff;font-variant-numeric:tabular-nums;line-height:1.2}
+.hud .b{font-size:34px;font-weight:700}.hud .u{font-size:13px;opacity:.75;margin-left:3px}
+.hud .s{font-size:14px;opacity:.9}
+.hud.tl{top:12px;left:12px}.hud.tr{top:12px;right:12px;text-align:right}.hud.bl{bottom:12px;left:12px}.hud.br{bottom:12px;right:12px;padding:4px}
+.hud[hidden],.stage .ph[hidden]{display:none}
+@media (orientation:portrait){body.immersive .stage video{object-fit:contain}}
+.hud button{background:transparent;border:0;color:#fff;font-size:20px;padding:4px 8px}
+.credit{position:absolute;bottom:4px;left:50%;transform:translateX(-50%);font-size:11px;color:rgba(255,255,255,.75);text-shadow:0 1px 2px #000;white-space:nowrap;max-width:60%;overflow:hidden;text-overflow:ellipsis}
+.scctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.scctl select,.scctl input[type=text],.scctl input[type=number]{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit}
+.scctl input[type=text]{flex:1 1 220px;min-width:0}
+.scctl input[type=number]{width:64px}
+.scctl label{font-size:13px;color:var(--muted)}
+#scInfo{font-size:12px;color:var(--muted);margin-top:4px}
+body.immersive header,body.immersive .bar,body.immersive .banner,body.immersive main>:not(#scenery),body.immersive .scctl,body.immersive #scInfo{display:none!important}
+body.immersive main{padding:0;max-width:none}
+body.immersive .stage{position:fixed;inset:0;border-radius:0;border:0;aspect-ratio:auto;z-index:50}
+body.immersive .hud .b{font-size:52px}
+@media (max-width:420px){.hud .b{font-size:24px}.hud{padding:6px 8px}}
 @media (max-width:420px){.big .val{font-size:56px}.val{font-size:32px}}
 </style>
 </head>
 <body>
 <header>
-  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v10</span></h1>
+  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v11</span></h1>
   <button class="primary" id="btnBike">Connect bike</button>
   <button id="btnHr">Connect HR strap</button>
+  <button id="btnScenery">Scenery</button>
   <button id="btnRoute">Route</button>
   <button id="btnDemo">Demo</button>
   <button id="btnReset">Reset</button>
@@ -70,6 +96,34 @@ input[type=text]{width:100%;background:var(--bg);color:var(--text);border:1px so
   <span id="sSrc"></span>
 </div>
 <main>
+  <section class="scenery" id="scenery">
+    <div class="stage" id="stage">
+      <video id="vid" playsinline muted loop preload="auto"></video>
+      <div id="ytWrap"><div id="ytPlayer"></div></div>
+      <div class="ph" id="scPh">Choose some scenery below: paste a YouTube link, an open-licence video link (e.g. Wikimedia Commons), or pick a video file.</div>
+      <div class="hud tl"><div><span class="b" id="hSpeed">—</span><span class="u">km/h</span></div><div class="s"><span id="hPower">—</span> W · <span id="hCad">—</span> rpm</div></div>
+      <div class="hud tr"><div class="s" id="hTime">0:00</div><div class="s" id="hDist">0.00 km</div><div class="s" id="hHr"></div></div>
+      <div class="hud bl" id="hRoute" hidden><div><span class="b" id="hGrade">0.0</span><span class="u">%</span></div><div class="s" id="hTarget"></div></div>
+      <div class="hud br"><button id="btnImm" aria-label="Full screen">⤢</button></div>
+      <div class="credit" id="credit"></div>
+    </div>
+    <div class="scctl">
+      <select id="scSrc" aria-label="Scenery source">
+        <option value="yt">YouTube link</option>
+        <option value="url">Video link (open licence, e.g. Commons)</option>
+        <option value="file">Video file on this device</option>
+      </select>
+      <input type="text" id="scUrl" placeholder="Paste a link">
+      <input type="file" id="scFile" accept="video/*" hidden>
+      <button class="primary" id="btnScLoad">Load</button>
+      <button id="btnScClear">Clear</button>
+      <label>Filmed at <input type="number" id="scSpeed" min="5" max="60" value="20"> km/h</label>
+      <label><input type="checkbox" id="scSync" checked> Follow my speed</label>
+      <label><input type="checkbox" id="scSound"> Sound</label>
+      <input type="text" id="scCredit" placeholder="Credit / licence shown on screen (optional)">
+    </div>
+    <div id="scInfo"></div>
+  </section>
   <div class="grid big">
     <div class="tile" id="t-power"><div class="label">Power</div><div class="val"><span id="vPower">—</span><span class="unit">W</span></div><div class="sub" id="xPower"></div><div class="sub" id="xPowerNote"></div></div>
     <div class="tile" id="t-cadence"><div class="label">Cadence</div><div class="val"><span id="vCadence">—</span><span class="unit">rpm</span></div><div class="sub" id="xCadence"></div></div>
@@ -713,6 +767,130 @@ $('btnCsv').onclick = () => {
 if (!navigator.bluetooth) banner('This browser has no Web Bluetooth. Use Chrome or Edge on Mac, Windows or Android, or the Bluefy browser on iPhone/iPad. Demo mode works anywhere.');
 else if (!window.isSecureContext) banner('Web Bluetooth needs HTTPS or localhost. Serve this file locally (e.g. python3 -m http.server) or from an HTTPS host.');
 render(); drawChart();
+// ---------- scenery (speed-synced video) ----------
+const vid = $('vid');
+let scKind = null, ytPlayer = null, ytRates = [1], ytReady = false, ytRate = 1, ytPlaying = false, scSmooth = 0, ytApi = null;
+const SCKEYS = ['scSrc', 'scUrl', 'scSpeed', 'scSync', 'scSound', 'scCredit'];
+const scSave = () => { try { localStorage.setItem('bikeLiveScenery', JSON.stringify(Object.fromEntries(SCKEYS.map(k => [k, $(k).type === 'checkbox' ? $(k).checked : $(k).value])))); } catch (e) {} };
+try { const sv = JSON.parse(localStorage.getItem('bikeLiveScenery') || '{}'); SCKEYS.forEach(k => { if (sv[k] == null) return; if ($(k).type === 'checkbox') $(k).checked = sv[k]; else $(k).value = sv[k]; }); } catch (e) {}
+SCKEYS.forEach(k => $(k).addEventListener('change', () => { scSave(); scSrcUi(); applySound(); showCredit(); }));
+function scSrcUi() {
+  const f = $('scSrc').value === 'file';
+  $('scUrl').hidden = f;
+  $('scUrl').placeholder = $('scSrc').value === 'yt' ? 'Paste a YouTube link' : 'Paste a direct video link (.webm / .mp4)';
+}
+scSrcUi();
+const scMsg = t => { $('scInfo').textContent = t || ''; };
+function showCredit() {
+  let c = $('scCredit').value.trim();
+  if (!c && scKind === 'yt' && ytPlayer && ytPlayer.getVideoData) { const d = ytPlayer.getVideoData(); if (d && d.title) c = `YouTube: ${d.title}${d.author ? ' · ' + d.author : ''}`; }
+  $('credit').textContent = c;
+}
+function ytId(u) {
+  const m = String(u).match(/(?:youtu\.be\/|[?&]v=|\/embed\/|\/shorts\/|\/live\/)([A-Za-z0-9_-]{11})/);
+  return m ? m[1] : (/^[A-Za-z0-9_-]{11}$/.test(u.trim()) ? u.trim() : null);
+}
+function loadYTApi() {
+  if (ytApi) return ytApi;
+  ytApi = new Promise((res, rej) => {
+    if (window.YT && window.YT.Player) return res();
+    window.onYouTubeIframeAPIReady = () => res();
+    const sc = document.createElement('script');
+    sc.src = 'https://www.youtube.com/iframe_api';
+    sc.onerror = () => { ytApi = null; rej(new Error('Could not load the YouTube player')); };
+    document.head.appendChild(sc);
+  });
+  return ytApi;
+}
+function scClear() {
+  try { vid.pause(); } catch (e) {}
+  if (vid.src && vid.src.startsWith('blob:')) URL.revokeObjectURL(vid.src);
+  vid.removeAttribute('src'); vid.load();
+  if (ytPlayer) { try { ytPlayer.destroy(); } catch (e) {} ytPlayer = null; $('ytWrap').innerHTML = '<div id="ytPlayer"></div>'; }
+  scKind = null; ytReady = false; ytPlaying = false; $('scPh').hidden = false; $('credit').textContent = ''; scMsg('');
+}
+function applySound() {
+  const on = $('scSound').checked;
+  vid.muted = !on;
+  if (ytPlayer && ytReady) { try { on ? ytPlayer.unMute() : ytPlayer.mute(); } catch (e) {} }
+}
+async function scLoad() {
+  const src = $('scSrc').value;
+  if (src === 'file') { $('scFile').click(); return; }
+  const url = $('scUrl').value.trim();
+  if (!url) return scMsg('Paste a link first.');
+  scClear();
+  if (src === 'yt') {
+    const id = ytId(url);
+    if (!id) return scMsg("That doesn't look like a YouTube link.");
+    scMsg('Loading YouTube player…');
+    try { await loadYTApi(); } catch (e) { return scMsg(errText(e)); }
+    scKind = 'yt';
+    ytPlayer = new YT.Player('ytPlayer', {
+      videoId: id,
+      playerVars: { playsinline: 1, controls: 0, rel: 0, disablekb: 1, fs: 0, iv_load_policy: 3, loop: 1, playlist: id, mute: 1 },
+      events: {
+        onReady: () => { ytReady = true; $('scPh').hidden = true; try { ytRates = ytPlayer.getAvailablePlaybackRates() || [1]; } catch (e) {} applySound(); showCredit(); scMsg(`YouTube ready · speeds available: ${ytRates.join(', ')}×`); },
+        onStateChange: ev => { if (ev.data === 1) showCredit(); },
+        onError: ev => { const m = { 2: 'invalid video ID', 5: 'player error', 100: 'video not found or private', 101: 'the owner does not allow embedding', 150: 'the owner does not allow embedding', 153: 'player could not identify this page' }; scMsg(`YouTube error ${ev.data}: ${m[ev.data] || 'unknown'}. Try another video.`); }
+      }
+    });
+  } else {
+    scKind = 'html';
+    vid.src = url; vid.load();
+    scMsg('Loading video…');
+  }
+}
+vid.addEventListener('loadeddata', () => { if (scKind === 'html') { $('scPh').hidden = true; scMsg(`Video ready · ${fmtT(Math.round(vid.duration || 0))} long`); showCredit(); } });
+vid.addEventListener('error', () => { if (scKind === 'html') scMsg("This video can't be played here: check the link points straight to a .webm or .mp4 file."); });
+$('scFile').addEventListener('change', ev => {
+  const f = ev.target.files[0]; if (!f) return;
+  scClear(); scKind = 'html';
+  vid.src = URL.createObjectURL(f); vid.load();
+  if (!$('scCredit').value.trim()) $('credit').textContent = f.name;
+  scMsg(`Loading ${f.name}…`);
+  ev.target.value = '';
+});
+$('btnScLoad').onclick = scLoad;
+$('btnScClear').onclick = scClear;
+$('btnScenery').onclick = () => { $('scenery').hidden = !$('scenery').hidden; };
+$('btnImm').onclick = () => {
+  const on = !document.body.classList.contains('immersive');
+  document.body.classList.toggle('immersive', on);
+  $('btnImm').textContent = on ? '✕' : '⤢';
+  keepAwake();
+};
+
+// speed the scenery up / down with the rider, pause when stopped
+function sceneryTick() {
+  const pedalling = (M.cadence.v || 0) > 0 || (M.power.v || 0) > 0;
+  const live = rActive ? (pedalling ? rVSpeed : 0) : (M.speed.v || 0);
+  scSmooth += 0.35 * (live - scSmooth);
+  const filmed = Math.max(1, num('scSpeed', 20)), sync = $('scSync').checked;
+  const go = !sync || scSmooth > 2;
+  let rate = sync ? scSmooth / filmed : 1;
+  if (scKind === 'html' && vid.readyState >= 2) {
+    rate = Math.max(0.25, Math.min(2.5, rate));
+    if (Math.abs(vid.playbackRate - rate) > 0.04) vid.playbackRate = rate;
+    if (go && vid.paused) vid.play().catch(() => scMsg('Tap Load again to start the video.'));
+    if (!go && !vid.paused) vid.pause();
+  } else if (scKind === 'yt' && ytReady) {
+    const r = ytRates.reduce((a, b) => Math.abs(b - rate) < Math.abs(a - rate) ? b : a, 1);
+    if (r !== ytRate) { try { ytPlayer.setPlaybackRate(r); } catch (e) {} ytRate = r; }
+    if (go && !ytPlaying) { try { ytPlayer.playVideo(); } catch (e) {} ytPlaying = true; }
+    if (!go && ytPlaying) { try { ytPlayer.pauseVideo(); } catch (e) {} ytPlaying = false; }
+  }
+  // HUD
+  $('hSpeed').textContent = live ? live.toFixed(1) : '0.0';
+  $('hPower').textContent = r0(M.power.v); $('hCad').textContent = r0(M.cadence.v);
+  $('hTime').textContent = fmtT(rActive || rTime ? rTime : active);
+  $('hDist').textContent = ((rActive || rDist ? rDist : distInt) / 1000).toFixed(2) + ' km';
+  $('hHr').textContent = M.hr.v != null ? Math.round(M.hr.v) + ' bpm' : '';
+  $('hRoute').hidden = !route;
+  if (route) { const g = gradeAt(rDist); $('hGrade').textContent = g.toFixed(1); $('hTarget').textContent = `Target ${targetLevel(g)} · ${$('vCue').textContent}`; }
+}
+setInterval(sceneryTick, 250);
+
 })();
 </script>
 </body>
