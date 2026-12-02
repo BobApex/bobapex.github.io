@@ -80,7 +80,7 @@ body.immersive .hud .b{font-size:52px}
 </head>
 <body>
 <header>
-  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v11</span></h1>
+  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v12</span></h1>
   <button class="primary" id="btnBike">Connect bike</button>
   <button id="btnHr">Connect HR strap</button>
   <button id="btnScenery">Scenery</button>
@@ -108,6 +108,7 @@ body.immersive .hud .b{font-size:52px}
       <div class="credit" id="credit"></div>
     </div>
     <div class="scctl">
+      <select id="scLib" aria-label="Scenery library"><option value="">Scenery library…</option></select>
       <select id="scSrc" aria-label="Scenery source">
         <option value="yt">YouTube link</option>
         <option value="url">Video link (open licence, e.g. Commons)</option>
@@ -842,7 +843,7 @@ async function scLoad() {
   }
 }
 vid.addEventListener('loadeddata', () => { if (scKind === 'html') { $('scPh').hidden = true; scMsg(`Video ready · ${fmtT(Math.round(vid.duration || 0))} long`); showCredit(); } });
-vid.addEventListener('error', () => { if (scKind === 'html') scMsg("This video can't be played here: check the link points straight to a .webm or .mp4 file."); });
+vid.addEventListener('error', () => { if (scKind === 'html' && !scFallback.length) scMsg("This video can't be played here: check the link points straight to a .webm or .mp4 file."); });
 $('scFile').addEventListener('change', ev => {
   const f = ev.target.files[0]; if (!f) return;
   scClear(); scKind = 'html';
@@ -851,7 +852,40 @@ $('scFile').addEventListener('change', ev => {
   scMsg(`Loading ${f.name}…`);
   ev.target.value = '';
 });
-$('btnScLoad').onclick = scLoad;
+
+// Openly licensed first-person rides on Wikimedia Commons (Category:First-person videos on bicycle).
+// Each tries Commons' 720p transcode first, then falls back to the original upload.
+const C = 'https://upload.wikimedia.org/wikipedia/commons/';
+const lib = (path, file, kmh, label, credit) => ({ label, kmh, credit,
+  urls: [`${C}transcoded/${path}/${file}/${file}.720p.vp9.webm`, `${C}${path}/${file}`] });
+const SCENERY = [
+  lib('0/0d', 'Japan_Cycling_Tour_-_Bike_Ride_in_Japanese_Countryside_-_Nagoya%2C_Japan_%284K%29.webm', 15,
+      'Japanese countryside, Nagoya (27 min)', '4K Japan Walk · CC BY 3.0 · Wikimedia Commons'),
+  lib('b/b4', 'Cycling_in_Bled_2024.webm', 15, 'Lake Bled, Slovenia (17 min)', 'Cycling in Bled 2024 · Wikimedia Commons'),
+  lib('1/1f', 'D%C3%A4nemark_Teil_2_-_mit_dem_E-Bike_nach_Kopenhagen_-_Puttgarden_-_Faxe.webm', 20,
+      'Denmark e-bike tour, Puttgarden–Faxe (26 min)', 'Dänemark Teil 2 · Wikimedia Commons'),
+  lib('0/0e', 'Amsterdam_Bike_Tour.webm', 15, 'Amsterdam (22 min)', 'Amsterdam Bike Tour · Wikimedia Commons'),
+  lib('a/af', 'Bike_tour_of_W%C3%BCrzburg%2C_Germany.webm', 15, 'Würzburg, Germany (13 min)', 'Bike tour of Würzburg · Wikimedia Commons'),
+  lib('7/70', 'Biking_over_Quebec_city_in_4k.webm', 15, 'Quebec City (10 min)', 'Biking over Quebec city · Wikimedia Commons'),
+  lib('a/a4', 'Bike_Ride_Through_New_York_City_Bicycle_Ride_Video.webm', 15, 'New York City (29 min)', 'Bike Ride Through New York City · Wikimedia Commons'),
+];
+let scFallback = [];
+$('scLib').innerHTML += SCENERY.map((v, i) => `<option value="${i}">${v.label}</option>`).join('');
+$('scLib').onchange = () => {
+  const v = SCENERY[+$('scLib').value]; if (!v) return;
+  $('scSrc').value = 'url'; $('scUrl').value = v.urls[0]; $('scSpeed').value = v.kmh; $('scCredit').value = v.credit;
+  scSrcUi(); scSave();
+  scLoad().then(() => { scFallback = v.urls.slice(1); });
+  $('scLib').value = '';
+};
+vid.addEventListener('error', () => {
+  if (scKind !== 'html' || !scFallback.length) return;
+  const next = scFallback.shift();
+  scMsg('720p version unavailable, trying the original file…');
+  vid.src = next; vid.load();
+}, true);
+
+$('btnScLoad').onclick = () => { scFallback = []; scLoad(); };
 $('btnScClear').onclick = scClear;
 $('btnScenery').onclick = () => { $('scenery').hidden = !$('scenery').hidden; };
 $('btnImm').onclick = () => {
