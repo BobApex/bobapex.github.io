@@ -61,6 +61,16 @@ input[type=text]{width:100%;background:var(--bg);color:var(--text);border:1px so
 .hud .s{font-size:14px;opacity:.9}
 .hud.tl{top:12px;left:12px}.hud.tr{top:12px;right:12px;text-align:right}.hud.bl{bottom:12px;left:12px}.hud.br{bottom:12px;right:12px;padding:4px}
 .hud[hidden],.stage .ph[hidden]{display:none}
+.svimg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .7s ease}
+.svimg.on{opacity:1}
+.svbadge{position:absolute;top:12px;left:50%;transform:translateX(-50%);font-size:12px;background:rgba(0,0,0,.55);color:#fff;padding:4px 10px;border-radius:999px}
+.svbadge[hidden]{display:none}
+.svrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.svrow[hidden]{display:none}
+.svrow select,.svrow input{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit}
+.svrow input[type=password]{flex:1 1 260px;min-width:0}
+.svrow input[type=number]{width:64px}
+.svrow label{font-size:13px;color:var(--muted)}
 @media (orientation:portrait){body.immersive .stage video{object-fit:contain}}
 .hud button{background:transparent;border:0;color:#fff;font-size:20px;padding:4px 8px}
 .credit{position:absolute;bottom:4px;left:50%;transform:translateX(-50%);font-size:11px;color:rgba(255,255,255,.75);text-shadow:0 1px 2px #000;white-space:nowrap;max-width:60%;overflow:hidden;text-overflow:ellipsis}
@@ -80,7 +90,7 @@ body.immersive .hud .b{font-size:52px}
 </head>
 <body>
 <header>
-  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v12</span></h1>
+  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v13</span></h1>
   <button class="primary" id="btnBike">Connect bike</button>
   <button id="btnHr">Connect HR strap</button>
   <button id="btnScenery">Scenery</button>
@@ -100,6 +110,8 @@ body.immersive .hud .b{font-size:52px}
     <div class="stage" id="stage">
       <video id="vid" playsinline muted loop preload="auto"></video>
       <div id="ytWrap"><div id="ytPlayer"></div></div>
+      <img class="svimg" id="sv1" alt=""><img class="svimg" id="sv2" alt="">
+      <div class="svbadge" id="svBadge" hidden></div>
       <div class="ph" id="scPh">Choose some scenery below: paste a YouTube link, an open-licence video link (e.g. Wikimedia Commons), or pick a video file.</div>
       <div class="hud tl"><div><span class="b" id="hSpeed">—</span><span class="u">km/h</span></div><div class="s"><span id="hPower">—</span> W · <span id="hCad">—</span> rpm</div></div>
       <div class="hud tr"><div class="s" id="hTime">0:00</div><div class="s" id="hDist">0.00 km</div><div class="s" id="hHr"></div></div>
@@ -113,6 +125,7 @@ body.immersive .hud .b{font-size:52px}
         <option value="yt">YouTube link</option>
         <option value="url">Video link (open licence, e.g. Commons)</option>
         <option value="file">Video file on this device</option>
+        <option value="sv">Street view along my GPX route</option>
       </select>
       <input type="text" id="scUrl" placeholder="Paste a link">
       <input type="file" id="scFile" accept="video/*" hidden>
@@ -122,6 +135,15 @@ body.immersive .hud .b{font-size:52px}
       <label><input type="checkbox" id="scSync" checked> Follow my speed</label>
       <label><input type="checkbox" id="scSound"> Sound</label>
       <input type="text" id="scCredit" placeholder="Credit / licence shown on screen (optional)">
+    </div>
+    <div class="svrow" id="svRow" hidden>
+      <select id="svProv" aria-label="Street view provider">
+        <option value="mly">Mapillary (open, free token)</option>
+        <option value="gsv">Google Street View (API key)</option>
+      </select>
+      <input type="password" id="svKey" placeholder="Mapillary token (MLY|…)" autocomplete="off">
+      <label>Photo every <input type="number" id="svStep" min="10" max="100" value="25"> m</label>
+      <span class="small" id="svUse"></span>
     </div>
     <div id="scInfo"></div>
   </section>
@@ -570,16 +592,17 @@ function parseGPX(text, fname) {
     raw.push({ lat: +n.getAttribute('lat'), lon: +n.getAttribute('lon'), e: +ele.textContent });
   }
   if (raw.length < 2) throw new Error('No track points with elevation found in this GPX file.');
-  const R = 6371000, rad = x => x * Math.PI / 180, pts = [{ d: 0, e: raw[0].e }];
+  const R = 6371000, rad = x => x * Math.PI / 180, pts = [{ d: 0, e: raw[0].e }], geo = [{ d: 0, lat: raw[0].lat, lon: raw[0].lon }];
   let d = 0;
   for (let i = 1; i < raw.length; i++) {
     const a = raw[i - 1], b = raw[i], dl = rad(b.lat - a.lat), dn = rad(b.lon - a.lon);
     const h = Math.sin(dl / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dn / 2) ** 2;
     const step = 2 * R * Math.asin(Math.sqrt(h));
     if (step < 0.5) continue;
-    d += step; pts.push({ d, e: b.e });
+    d += step; pts.push({ d, e: b.e }); geo.push({ d, lat: b.lat, lon: b.lon });
   }
   const r = resample(pts, (doc.getElementsByTagName('name')[0]?.textContent || fname).trim(), 'Imported GPX');
+  r.geo = geo;
   // smooth elevation (5-point moving average) to tame GPS noise
   const e = r.pts.map(p => p.e);
   r.pts.forEach((p, i) => { if (i < 2 || i > e.length - 3) return; const w = e.slice(i - 2, i + 3); p.e = w.reduce((a, b) => a + b, 0) / 5; });
@@ -771,12 +794,13 @@ render(); drawChart();
 // ---------- scenery (speed-synced video) ----------
 const vid = $('vid');
 let scKind = null, ytPlayer = null, ytRates = [1], ytReady = false, ytRate = 1, ytPlaying = false, scSmooth = 0, ytApi = null;
-const SCKEYS = ['scSrc', 'scUrl', 'scSpeed', 'scSync', 'scSound', 'scCredit'];
+const SCKEYS = ['scSrc', 'scUrl', 'scSpeed', 'scSync', 'scSound', 'scCredit', 'svProv', 'svStep'];
 const scSave = () => { try { localStorage.setItem('bikeLiveScenery', JSON.stringify(Object.fromEntries(SCKEYS.map(k => [k, $(k).type === 'checkbox' ? $(k).checked : $(k).value])))); } catch (e) {} };
 try { const sv = JSON.parse(localStorage.getItem('bikeLiveScenery') || '{}'); SCKEYS.forEach(k => { if (sv[k] == null) return; if ($(k).type === 'checkbox') $(k).checked = sv[k]; else $(k).value = sv[k]; }); } catch (e) {}
 SCKEYS.forEach(k => $(k).addEventListener('change', () => { scSave(); scSrcUi(); applySound(); showCredit(); }));
 function scSrcUi() {
-  const f = $('scSrc').value === 'file';
+  const sv = $('scSrc').value === 'sv', f = $('scSrc').value === 'file' || sv;
+  $('svRow').hidden = !sv; $('scSpeed').parentElement.hidden = sv; $('scSync').parentElement.hidden = sv; $('scSound').parentElement.hidden = sv;
   $('scUrl').hidden = f;
   $('scUrl').placeholder = $('scSrc').value === 'yt' ? 'Paste a YouTube link' : 'Paste a direct video link (.webm / .mp4)';
 }
@@ -804,6 +828,7 @@ function loadYTApi() {
   return ytApi;
 }
 function scClear() {
+  svStop();
   try { vid.pause(); } catch (e) {}
   if (vid.src && vid.src.startsWith('blob:')) URL.revokeObjectURL(vid.src);
   vid.removeAttribute('src'); vid.load();
@@ -818,6 +843,7 @@ function applySound() {
 async function scLoad() {
   const src = $('scSrc').value;
   if (src === 'file') { $('scFile').click(); return; }
+  if (src === 'sv') { svStart(); return; }
   const url = $('scUrl').value.trim();
   if (!url) return scMsg('Paste a link first.');
   scClear();
@@ -895,8 +921,143 @@ $('btnImm').onclick = () => {
   keepAwake();
 };
 
+
+// ---------- street view along a GPX route ----------
+// Mapillary: open crowd-sourced imagery (CC BY-SA), free access token from mapillary.com/dashboard/developers.
+// Google: Street View Static API; key with billing, 10,000 free images a month.
+const svKeys = { mly: 'bikeLiveMlyToken', gsv: 'bikeLiveGsvKey' };
+function svKeyUi() {
+  const prov = $('svProv').value;
+  $('svKey').placeholder = prov === 'mly' ? 'Mapillary client token (MLY|…)' : 'Google Maps API key (AIza…)';
+  try { $('svKey').value = localStorage.getItem(svKeys[prov]) || ''; } catch (e) { $('svKey').value = ''; }
+}
+$('svKey').addEventListener('change', () => { try { localStorage.setItem(svKeys[$('svProv').value], $('svKey').value.trim()); } catch (e) {} });
+$('svProv').addEventListener('change', () => { svKeyUi(); if (scKind === 'sv') svStart(); });
+$('scSrc').addEventListener('change', svKeyUi);
+svKeyUi(); scSrcUi();
+
+const RAD = Math.PI / 180;
+function posAt(d) {
+  const G = route.geo; let lo = 0, hi = G.length - 1;
+  d = Math.max(0, Math.min(G[hi].d, d));
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (G[m].d <= d) lo = m; else hi = m; }
+  const a = G[lo], b = G[hi], f = b.d > a.d ? (d - a.d) / (b.d - a.d) : 0;
+  return { lat: a.lat + f * (b.lat - a.lat), lon: a.lon + f * (b.lon - a.lon) };
+}
+function bearing(a, b) {
+  const y = Math.sin((b.lon - a.lon) * RAD) * Math.cos(b.lat * RAD);
+  const x = Math.cos(a.lat * RAD) * Math.sin(b.lat * RAD) - Math.sin(a.lat * RAD) * Math.cos(b.lat * RAD) * Math.cos((b.lon - a.lon) * RAD);
+  return (Math.atan2(y, x) / RAD + 360) % 360;
+}
+const bearingAt = d => bearing(posAt(d - 15), posAt(d + 15));
+function metres(a, b) {
+  const x = (b.lon - a.lon) * RAD * Math.cos((a.lat + b.lat) / 2 * RAD), y = (b.lat - a.lat) * RAD;
+  return Math.hypot(x, y) * 6371000;
+}
+const angDiff = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+
+let svOn = false, svFront = 1, svShown = '', svLastSeq = null, svLoads = 0, svFrameCache = new Map(), mlyCache = new Map(), svPreloaded = new Set();
+function svStop() {
+  svOn = false; svShown = ''; svFrameCache.clear(); mlyCache.clear(); svPreloaded.clear();
+  ['sv1', 'sv2'].forEach(id => { $(id).classList.remove('on'); $(id).removeAttribute('src'); });
+  $('svBadge').hidden = true;
+}
+function svStart() {
+  scClear();
+  const key = $('svKey').value.trim();
+  if (!route || !route.geo) { $('scPh').hidden = false; return scMsg('Street view needs a route with map coordinates: open Route and import a GPX file first.'); }
+  if (!key) return scMsg($('svProv').value === 'mly' ? 'Paste your Mapillary client token first.' : 'Paste your Google Maps API key first.');
+  try { localStorage.setItem(svKeys[$('svProv').value], key); } catch (e) {}
+  scKind = 'sv'; svOn = true; svLoads = 0; $('scPh').hidden = true;
+  $('credit').textContent = $('svProv').value === 'mly' ? 'Imagery © Mapillary contributors, CC BY-SA' : 'Imagery © Google';
+  scMsg(`Street view on ${route.name}. Ride the route (Route → Start) and the photos move with you.`);
+  svTick();
+}
+
+// Mapillary: fetch the images around each 200 m chunk of the route once
+function mlyChunk(k) {
+  if (mlyCache.has(k)) return mlyCache.get(k);
+  const pr = (async () => {
+    const d0 = k * 200, d1 = Math.min(route.total, d0 + 200);
+    let minLat = 90, maxLat = -90, minLon = 180, maxLon = -180;
+    for (let d = d0; d <= d1 + 0.1; d += 20) { const q = posAt(d); minLat = Math.min(minLat, q.lat); maxLat = Math.max(maxLat, q.lat); minLon = Math.min(minLon, q.lon); maxLon = Math.max(maxLon, q.lon); }
+    const pad = 0.0004;
+    const url = 'https://graph.mapillary.com/images?fields=id,computed_geometry,geometry,computed_compass_angle,compass_angle,thumb_2048_url,captured_at,sequence,is_pano'
+      + `&bbox=${(minLon - pad).toFixed(6)},${(minLat - pad).toFixed(6)},${(maxLon + pad).toFixed(6)},${(maxLat + pad).toFixed(6)}&limit=500`
+      + `&access_token=${encodeURIComponent($('svKey').value.trim())}`;
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? 'Mapillary rejected the token' : `Mapillary error ${r.status}`);
+    const j = await r.json();
+    return (j.data || []).map(im => {
+      const g = (im.computed_geometry || im.geometry || {}).coordinates || [0, 0];
+      return { id: im.id, lat: g[1], lon: g[0], hd: im.computed_compass_angle ?? im.compass_angle, url: im.thumb_2048_url, seq: im.sequence, pano: im.is_pano, t: im.captured_at || 0 };
+    }).filter(im => im.url && im.hd != null && !im.pano);
+  })();
+  mlyCache.set(k, pr);
+  pr.catch(e => { mlyCache.delete(k); scMsg(errText(e)); });
+  return pr;
+}
+async function mlyFrame(i, step) {
+  const d = i * step, at = posAt(d), hd = bearingAt(d), k = Math.floor(d / 200);
+  const chunks = await Promise.all([k - 1, k, k + 1].filter(x => x >= 0 && x * 200 <= route.total).map(mlyChunk));
+  let best = null, bs = Infinity;
+  for (const im of chunks.flat()) {
+    const dist = metres(at, im), ad = angDiff(im.hd, hd);
+    if (dist > 35 || ad > 60) continue;
+    const sc = dist + ad * 0.4 - (im.seq === svLastSeq ? 8 : 0) - im.t / 3.15e11;  // closer, straighter, same sequence, newer
+    if (sc < bs) { bs = sc; best = im; }
+  }
+  return best ? { url: best.url, seq: best.seq } : null;
+}
+function gsvFrame(i, step) {
+  const d = i * step, at = posAt(d), hd = bearingAt(d);
+  return { url: 'https://maps.googleapis.com/maps/api/streetview?size=640x360&fov=90&pitch=0&source=outdoor&return_error_code=true'
+    + `&location=${at.lat.toFixed(6)},${at.lon.toFixed(6)}&heading=${hd.toFixed(0)}&key=${encodeURIComponent($('svKey').value.trim())}` };
+}
+function svFrame(i) {
+  const step = Math.max(10, num('svStep', 25)), key = `${$('svProv').value}:${step}:${i}`;
+  if (!svFrameCache.has(key)) {
+    const pr = $('svProv').value === 'mly' ? mlyFrame(i, step) : Promise.resolve(gsvFrame(i, step));
+    svFrameCache.set(key, pr); pr.catch(() => svFrameCache.delete(key));
+  }
+  return svFrameCache.get(key);
+}
+function svShow(url) {
+  if (url === svShown) return;
+  svShown = url;
+  const next = $(svFront === 1 ? 'sv2' : 'sv1'), cur = $(svFront === 1 ? 'sv1' : 'sv2');
+  next.onload = () => { if (svShown !== url) return; next.classList.add('on'); cur.classList.remove('on'); svFront = svFront === 1 ? 2 : 1; $('svBadge').hidden = true; };
+  next.onerror = () => { if (svShown !== url) return; $('svBadge').textContent = 'No street imagery here'; $('svBadge').hidden = false; };
+  next.src = url; svLoads++;
+}
+function svPreload(url) {
+  if (!url || svPreloaded.has(url)) return;
+  svPreloaded.add(url); if (svPreloaded.size > 60) svPreloaded.clear();
+  const im = new Image(); im.src = url; svLoads++;
+}
+let svBusy = false;
+async function svTick() {
+  if (!svOn || !route || svBusy) return;
+  svBusy = true;
+  try {
+    const step = Math.max(10, num('svStep', 25)), i = Math.floor(rDist / step), last = Math.floor(route.total / step);
+    let f = await svFrame(i);
+    // gap: look back a few frames so the view doesn't go blank
+    for (let b = 1; !f && b <= 4 && i - b >= 0; b++) f = await svFrame(i - b);
+    if (f) { svLastSeq = f.seq ?? svLastSeq; svShow(f.url); }
+    else { $('svBadge').textContent = $('svProv').value === 'mly' ? 'No Mapillary photos on this stretch' : 'No street imagery here'; $('svBadge').hidden = false; }
+    // preload the next two frames (Google: each counts against the free allowance)
+    for (let a = 1; a <= 2 && i + a <= last; a++) svFrame(i + a).then(n => n && svPreload(n.url)).catch(() => {});
+    if ($('svProv').value === 'mly') mlyChunk(Math.floor((i * step) / 200) + 2).catch(() => {});
+    $('svUse').textContent = $('svProv').value === 'gsv' ? `~${svLoads} Google images this session` : `${svLoads} photos loaded`;
+  } catch (e) { scMsg(errText(e)); }
+  finally { svBusy = false; }
+}
+
 // speed the scenery up / down with the rider, pause when stopped
+let svCount = 0;
 function sceneryTick() {
+  if (svOn && ++svCount % 2 === 0) svTick();
   const pedalling = (M.cadence.v || 0) > 0 || (M.power.v || 0) > 0;
   const live = rActive ? (pedalling ? rVSpeed : 0) : (M.speed.v || 0);
   scSmooth += 0.35 * (live - scSmooth);
