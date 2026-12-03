@@ -94,7 +94,7 @@ body.immersive .hud .b{font-size:52px}
 </head>
 <body>
 <header>
-  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v15</span></h1>
+  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v16</span></h1>
   <button class="primary" id="btnBike">Connect bike</button>
   <button id="btnHr">Connect HR strap</button>
   <button id="btnScenery">Scenery</button>
@@ -1216,6 +1216,16 @@ function sceneryTick() {
 }
 setInterval(sceneryTick, 250);
 
+// ---------- update check: GitHub Pages lets browsers cache the page for a few minutes ----------
+const APP_VER = (document.querySelector('h1 span') || {}).textContent || '';
+fetch(location.pathname + '?check=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
+  const m = t.match(/font-weight:400">(v\d+)<\/span>/);
+  if (m && APP_VER && m[1] !== APP_VER) {
+    banner(`A newer version (${m[1]}) is available.`);
+    const a = document.createElement('a'); a.textContent = ' Tap here to update'; a.href = location.pathname + '?v=' + m[1].slice(1); a.style.color = 'inherit'; a.style.fontWeight = '700';
+    $('banner').appendChild(a);
+  }
+}).catch(() => {});
 })();
 </script>
 </body>
