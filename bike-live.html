@@ -94,7 +94,7 @@ body.immersive .hud .b{font-size:52px}
 </head>
 <body>
 <header>
-  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v14</span></h1>
+  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v15</span></h1>
   <button class="primary" id="btnBike">Connect bike</button>
   <button id="btnHr">Connect HR strap</button>
   <button id="btnScenery">Scenery</button>
@@ -822,7 +822,8 @@ function scSrcUi() {
   $('scUrl').placeholder = $('scSrc').value === 'yt' ? 'Paste a YouTube link' : 'Paste a direct video link (.webm / .mp4)';
 }
 scSrcUi();
-const scMsg = t => { $('scInfo').textContent = t || ''; };
+const PH_TEXT = $('scPh').textContent;
+const scMsg = t => { $('scInfo').textContent = t || ''; if (!$('scPh').hidden) $('scPh').textContent = t || PH_TEXT; };
 function showCredit() {
   let c = $('scCredit').value.trim();
   if (!c && scKind === 'yt' && ytPlayer && ytPlayer.getVideoData) { const d = ytPlayer.getVideoData(); if (d && d.title) c = `YouTube: ${d.title}${d.author ? ' · ' + d.author : ''}`; }
@@ -850,7 +851,7 @@ function scClear() {
   if (vid.src && vid.src.startsWith('blob:')) URL.revokeObjectURL(vid.src);
   vid.removeAttribute('src'); vid.load();
   if (ytPlayer) { try { ytPlayer.destroy(); } catch (e) {} ytPlayer = null; $('ytWrap').innerHTML = '<div id="ytPlayer"></div>'; }
-  scKind = null; ytReady = false; ytPlaying = false; $('scPh').hidden = false; $('credit').textContent = ''; scMsg('');
+  scKind = null; ytReady = false; ytPlaying = false; $('scPh').hidden = false; $('scPh').textContent = PH_TEXT; $('credit').textContent = ''; $('scInfo').textContent = '';
 }
 function applySound() {
   const on = $('scSound').checked;
@@ -1117,14 +1118,18 @@ function t3Stop() {
 async function t3Start() {
   scClear();
   if (!route || !route.geo) { $('scPh').hidden = false; return scMsg('The 3D landscape needs a route with map coordinates: open Route and import a GPX file first.'); }
-  const im = t3ImagerySource();
-  if (im.need && !$('t3Key').value.trim()) return scMsg(im.need);
+  let im = t3ImagerySource(), note = '';
+  if (im.need && !$('t3Key').value.trim()) {
+    note = $('t3Img').value === 'mt' ? ' No MapTiler key yet, so using Sentinel-2 satellite (blurry close up). Add a free MapTiler key for sharp aerial photos.' : ' No tile URL, so using Sentinel-2 satellite.';
+    const keep = $('t3Img').value; $('t3Img').value = 's2'; im = t3ImagerySource(); $('t3Img').value = keep;
+  }
   const k = t3Keys[$('t3Img').value]; if (k) try { localStorage.setItem(k, $('t3Key').value.trim()); } catch (e) {}
   scMsg('Loading 3D engine…');
   try { await loadMapLibre(); } catch (e) { return scMsg(errText(e)); }
   scKind = 't3d'; $('scPh').hidden = true; $('t3d').hidden = false;
   t3D = rDist; t3Alt = null; t3Brg = null;
   const p0 = posAt(t3D);
+  try {
   map3d = new maplibregl.Map({
     container: 't3d', interactive: false, maxPitch: 95, fadeDuration: 0, attributionControl: false,
     center: [p0.lon, p0.lat], zoom: 15, pitch: 75, bearing: bearingAt(t3D),
@@ -1146,10 +1151,12 @@ async function t3Start() {
       sky: { 'sky-color': '#79a8dc', 'horizon-color': '#d9e6f2', 'fog-color': '#d9e6f2', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.7, 'fog-ground-blend': 0.85, 'atmosphere-blend': 0 }
     }
   });
+  } catch (e) { t3Stop(); $('scPh').hidden = false; return scMsg('3D view could not start on this device: ' + errText(e)); }
   map3d.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-right');
   map3d.once('idle', () => document.querySelectorAll('#t3d .maplibregl-compact-show').forEach(e => e.classList.remove('maplibregl-compact-show')));
   map3d.on('error', ev => { const m = ev && ev.error && ev.error.message || ''; if (/401|403|key/i.test(m)) scMsg('The imagery service rejected the key or URL.'); });
-  map3d.once('load', () => scMsg(`3D landscape on ${route.name}. Start the route and ride; the camera follows your virtual position.`));
+  map3d.once('load', () => scMsg(`3D landscape on ${route.name}. Start the route and ride; the camera follows your virtual position.${note}`));
+  map3d.on('webglcontextlost', () => scMsg('The 3D view lost its graphics context. Tap Load to restart it.'));
   $('credit').textContent = im.credit + ' · Terrain: AWS Terrain Tiles';
   t3Last = performance.now();
   t3Raf = requestAnimationFrame(t3Frame);
