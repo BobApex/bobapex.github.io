@@ -99,7 +99,7 @@ body.immersive .hud .b{font-size:52px}
 </head>
 <body>
 <header>
-  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v21</span></h1>
+  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v22</span></h1>
   <button class="primary" id="btnBike">Connect bike</button>
   <button id="btnHr">Connect HR strap</button>
   <button id="btnScenery">Scenery</button>
@@ -1334,8 +1334,12 @@ function g3Ground(p, d) {
     const h = g3v.scene.sampleHeightSupported ? g3v.scene.sampleHeight(C.Cartographic.fromDegrees(p.lon, p.lat)) : undefined;
     if (h != null && isFinite(h)) {
       const o = h - gpx;
-      if (g3Offs.length < 8) { g3Offs.push(o); g3Off = Math.min(...g3Offs); }
-      else if (o < g3Off + 1.5 && o > g3Off - 4) g3Off += (o - g3Off) * 0.03;
+      // GPX heights are above sea level and the mesh is ~48 m higher in the UK; anything far outside that
+      // is a coarse, half-loaded tile, so ignore it. Learn only from fully loaded scenery at first.
+      if (o > 0 && o < 110) {
+        if (g3Offs.length < 8) { if (g3Set && g3Set.tilesLoaded) { g3Offs.push(o); g3Off = Math.min(...g3Offs); } }
+        else if (o < g3Off + 1.5 && o > g3Off - 4) g3Off += (o - g3Off) * 0.03;
+      }
     }
   } catch (e) {}
   return gpx + (g3Off == null ? 48 : g3Off);
