@@ -65,6 +65,10 @@ input[type=text]{width:100%;background:var(--bg);color:var(--text);border:1px so
 .t3d[hidden]{display:none}
 .t3d .maplibregl-ctrl-attrib{font-size:10px}
 .t3d .maplibregl-ctrl-top-right{top:72px}
+.stage .g3d{position:absolute;inset:0;width:100%;height:100%}
+.g3d[hidden]{display:none}
+#g3d .cesium-viewer-bottom{left:232px!important;right:64px!important;bottom:2px!important;padding:0}
+.g3d .cesium-widget-credits{font-size:10px}
 .svimg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .7s ease}
 .svimg.on{opacity:1}
 .svbadge{position:absolute;top:12px;left:50%;transform:translateX(-50%);font-size:12px;background:rgba(0,0,0,.55);color:#fff;padding:4px 10px;border-radius:999px}
@@ -94,7 +98,7 @@ body.immersive .hud .b{font-size:52px}
 </head>
 <body>
 <header>
-  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v17</span></h1>
+  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v18</span></h1>
   <button class="primary" id="btnBike">Connect bike</button>
   <button id="btnHr">Connect HR strap</button>
   <button id="btnScenery">Scenery</button>
@@ -115,6 +119,7 @@ body.immersive .hud .b{font-size:52px}
       <video id="vid" playsinline muted loop preload="auto"></video>
       <div id="ytWrap"><div id="ytPlayer"></div></div>
       <div class="t3d" id="t3d" hidden></div>
+      <div class="g3d" id="g3d" hidden></div>
       <img class="svimg" id="sv1" alt=""><img class="svimg" id="sv2" alt="">
       <div class="svbadge" id="svBadge" hidden></div>
       <div class="ph" id="scPh">Choose some scenery below: paste a YouTube link, an open-licence video link (e.g. Wikimedia Commons), or pick a video file.</div>
@@ -132,6 +137,7 @@ body.immersive .hud .b{font-size:52px}
         <option value="file">Video file on this device</option>
         <option value="sv">Street view along my GPX route</option>
         <option value="t3d">3D landscape along my GPX route</option>
+        <option value="g3d">Google photorealistic 3D along my GPX route</option>
       </select>
       <input type="text" id="scUrl" placeholder="Paste a link">
       <input type="file" id="scFile" accept="video/*" hidden>
@@ -162,6 +168,11 @@ body.immersive .hud .b{font-size:52px}
       <label>Camera <select id="t3Cam"><option value="2">Eye level</option><option value="12" selected>Low</option><option value="35">Drone</option><option value="90">High</option></select></label>
       <label><input type="checkbox" id="t3Osm" checked> 3D buildings &amp; woods</label>
       <label><input type="checkbox" id="t3Line" checked> Show route line</label>
+    </div>
+    <div class="svrow" id="g3Row" hidden>
+      <input type="password" id="g3Key" placeholder="Google Maps API key (Map Tiles API)" autocomplete="off">
+      <label>Camera <select id="g3Cam"><option value="2">Eye level</option><option value="12">Low</option><option value="35" selected>Drone</option><option value="90">High</option></select></label>
+      <label>Detail <select id="g3Q"><option value="24">Fast</option><option value="16" selected>Normal</option><option value="8">Sharp</option></select></label>
     </div>
     <div id="scInfo"></div>
   </section>
@@ -812,14 +823,14 @@ render(); drawChart();
 // ---------- scenery (speed-synced video) ----------
 const vid = $('vid');
 let scKind = null, ytPlayer = null, ytRates = [1], ytReady = false, ytRate = 1, ytPlaying = false, scSmooth = 0, ytApi = null;
-const SCKEYS = ['scSrc', 'scUrl', 'scSpeed', 'scSync', 'scSound', 'scCredit', 'svProv', 'svStep', 't3Img', 't3Cam', 't3Line', 't3Osm'];
+const SCKEYS = ['scSrc', 'scUrl', 'scSpeed', 'scSync', 'scSound', 'scCredit', 'svProv', 'svStep', 't3Img', 't3Cam', 't3Line', 't3Osm', 'g3Cam', 'g3Q'];
 const scSave = () => { try { localStorage.setItem('bikeLiveScenery', JSON.stringify(Object.fromEntries(SCKEYS.map(k => [k, $(k).type === 'checkbox' ? $(k).checked : $(k).value])))); } catch (e) {} };
 try { const sv = JSON.parse(localStorage.getItem('bikeLiveScenery') || '{}'); SCKEYS.forEach(k => { if (sv[k] == null) return; if ($(k).type === 'checkbox') $(k).checked = sv[k]; else $(k).value = sv[k]; }); } catch (e) {}
 SCKEYS.forEach(k => $(k).addEventListener('change', () => { scSave(); scSrcUi(); applySound(); showCredit(); }));
 function scSrcUi() {
-  const t3 = $('scSrc').value === 't3d', sv = $('scSrc').value === 'sv', f = $('scSrc').value === 'file' || sv || t3;
-  $('svRow').hidden = !sv; $('t3Row').hidden = !t3;
-  ['scSpeed', 'scSync', 'scSound'].forEach(k => { $(k).parentElement.hidden = sv || t3; });
+  const g3 = $('scSrc').value === 'g3d', t3 = $('scSrc').value === 't3d', sv = $('scSrc').value === 'sv', f = $('scSrc').value === 'file' || sv || t3 || g3;
+  $('svRow').hidden = !sv; $('t3Row').hidden = !t3; $('g3Row').hidden = !g3;
+  ['scSpeed', 'scSync', 'scSound'].forEach(k => { $(k).parentElement.hidden = sv || t3 || g3; });
   $('scUrl').hidden = f;
   $('scUrl').placeholder = $('scSrc').value === 'yt' ? 'Paste a YouTube link' : 'Paste a direct video link (.webm / .mp4)';
 }
@@ -848,7 +859,7 @@ function loadYTApi() {
   return ytApi;
 }
 function scClear() {
-  svStop(); t3Stop();
+  svStop(); t3Stop(); g3Stop();
   try { vid.pause(); } catch (e) {}
   if (vid.src && vid.src.startsWith('blob:')) URL.revokeObjectURL(vid.src);
   vid.removeAttribute('src'); vid.load();
@@ -865,6 +876,7 @@ async function scLoad() {
   if (src === 'file') { $('scFile').click(); return; }
   if (src === 'sv') { svStart(); return; }
   if (src === 't3d') { t3Start(); return; }
+  if (src === 'g3d') { g3Start(); return; }
   const url = $('scUrl').value.trim();
   if (!url) return scMsg('Paste a link first.');
   scClear();
@@ -1244,6 +1256,93 @@ function t3Frame(now) {
     const zoom = Math.log2(ctc * 40075016.686 * Math.cos(ctr.lat * Math.PI / 180) / (dist * 512));
     if (isFinite(zoom) && isFinite(ctr.lat) && isFinite(ctr.lon)) map3d.jumpTo({ center: [ctr.lon, ctr.lat], zoom: Math.min(24, zoom), pitch, bearing: t3Brg, roll: 0 });
   } catch (e) { if (!t3Err) { t3Err = 1; scMsg('3D camera error: ' + errText(e) + '. Tap Load to restart.'); } }
+}
+
+// ---------- Google Photorealistic 3D Tiles (CesiumJS) ----------
+const CS_VER = '1.148.1', CS_CDN = `https://cdn.jsdelivr.net/npm/cesium@${CS_VER}/Build/Cesium/`;
+let csLoad = null, g3v = null, g3Set = null, g3Raf = 0, g3D = 0, g3Alt = null, g3Brg = null, g3Last = 0, g3Offs = [], g3Off = null, g3Samp = 0;
+try { $('g3Key').value = localStorage.getItem('bikeLiveGoogle3DKey') || localStorage.getItem('bikeLiveGsvKey') || ''; } catch (e) {}
+$('g3Key').addEventListener('change', () => { try { localStorage.setItem('bikeLiveGoogle3DKey', $('g3Key').value.trim()); } catch (e) {} });
+$('g3Q').addEventListener('change', () => { if (g3Set) g3Set.maximumScreenSpaceError = num('g3Q', 16); });
+function loadCesium() {
+  if (csLoad) return csLoad;
+  csLoad = new Promise((res, rej) => {
+    if (window.Cesium) return res();
+    window.CESIUM_BASE_URL = CS_CDN;
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = CS_CDN + 'Widgets/widgets.css'; document.head.appendChild(css);
+    const js = document.createElement('script'); js.src = CS_CDN + 'Cesium.js';
+    js.onload = () => res(); js.onerror = () => { csLoad = null; rej(new Error('Could not load the 3D engine (CesiumJS)')); };
+    document.head.appendChild(js);
+  });
+  return csLoad;
+}
+function g3Stop() {
+  cancelAnimationFrame(g3Raf); g3Raf = 0;
+  if (g3v) { try { g3v.destroy(); } catch (e) {} g3v = null; }
+  g3Set = null; $('g3d').hidden = true; $('g3d').innerHTML = '';
+}
+async function g3Start() {
+  scClear();
+  if (!route || !route.geo) { $('scPh').hidden = false; return scMsg('Google 3D needs a route with map coordinates: open Route and import a GPX file first.'); }
+  const key = $('g3Key').value.trim();
+  if (!key) { $('scPh').hidden = false; return scMsg('Paste your Google Maps API key (with Map Tiles API enabled) first.'); }
+  try { localStorage.setItem('bikeLiveGoogle3DKey', key); } catch (e) {}
+  scMsg('Loading 3D engine…');
+  try { await loadCesium(); } catch (e) { return scMsg(errText(e)); }
+  const C = window.Cesium;
+  scKind = 'g3d'; $('scPh').hidden = true; $('g3d').hidden = false; $('credit').textContent = '';
+  try {
+    C.RequestScheduler.requestsByServer['tile.googleapis.com:443'] = 18;
+    g3v = new C.Viewer('g3d', { globe: false, baseLayer: false, baseLayerPicker: false, geocoder: false, homeButton: false, sceneModePicker: false,
+      navigationHelpButton: false, animation: false, timeline: false, fullscreenButton: false, infoBox: false, selectionIndicator: false,
+      skyBox: false, skyAtmosphere: new C.SkyAtmosphere(), shadows: false, msaaSamples: 1 });
+    g3v.scene.screenSpaceCameraController.enableInputs = false;
+    g3v.scene.fog.enabled = true; g3v.scene.fog.density = 0.0004;
+    g3v.scene.backgroundColor = C.Color.fromCssColorString('#a9c8e8');
+  } catch (e) { g3Stop(); $('scPh').hidden = false; return scMsg('3D view could not start on this device: ' + errText(e)); }
+  g3D = rDist; g3Alt = null; g3Brg = null; g3Offs = []; g3Off = null;
+  g3Last = performance.now(); g3Raf = requestAnimationFrame(g3Frame);
+  scMsg('Connecting to Google…');
+  try {
+    g3Set = await C.createGooglePhotorealistic3DTileset({ key, onlyUsingWithGoogleGeocoder: true }, { maximumScreenSpaceError: num('g3Q', 16) });
+    if (!g3v) return;
+    g3v.scene.primitives.add(g3Set);
+    g3Set.tileFailed.addEventListener(ev => { const m = String(ev && ev.message || ''); if (/40[13]/.test(m)) scMsg('Google refused the tiles: check the key, that Map Tiles API is enabled, and the key\'s website restriction.'); });
+    scMsg(`Google 3D on ${route.name}. Start the route and ride; the camera follows your virtual position.`);
+  } catch (e) {
+    let m = errText(e); const gm = String(e && e.response || '').match(/"message"\s*:\s*"([^"]+)"/); if (gm) m = gm[1];
+    if (e && e.statusCode) m = e.statusCode + ' ' + m;
+    scMsg(/40[13]|denied|forbidden|key/i.test(m) ? 'Google refused the key: check it, that Map Tiles API is enabled and billing is set up, and the key\'s website restriction. (' + m + ')' : 'Could not load Google 3D tiles: ' + m);
+  }
+}
+// The GPX height is above sea level; Google's mesh uses ellipsoid heights (about +48 m in the UK).
+// Learn the difference from the mesh itself, preferring the lowest readings so trees and cars are ignored.
+function g3Ground(p, d) {
+  const C = window.Cesium, gpx = eleAt(d);
+  if (performance.now() - g3Samp > 400) try {
+    g3Samp = performance.now();
+    const h = g3v.scene.sampleHeightSupported ? g3v.scene.sampleHeight(C.Cartographic.fromDegrees(p.lon, p.lat)) : undefined;
+    if (h != null && isFinite(h)) { g3Offs.push(h - gpx); if (g3Offs.length > 60) g3Offs.shift(); }
+  } catch (e) {}
+  if (g3Offs.length >= 5) { const a = [...g3Offs].sort((x, y) => x - y); const o = a[Math.floor(a.length * 0.2)]; g3Off = g3Off == null ? o : g3Off + (o - g3Off) * 0.05; }
+  return gpx + (g3Off == null ? 48 : g3Off);
+}
+function g3Frame(now) {
+  g3Raf = requestAnimationFrame(g3Frame);
+  if (!g3v || !route) return;
+  const C = window.Cesium, dt = Math.min(0.25, (now - g3Last) / 1000); g3Last = now;
+  const pedalling = (M.cadence.v || 0) > 0 || (M.power.v || 0) > 0;
+  g3D += (rActive && pedalling ? rVSpeed / 3.6 : 0) * dt;
+  g3D += (rDist - g3D) * Math.min(1, dt * 0.8);
+  g3D = Math.max(0, Math.min(route.total, g3D));
+  const h = num('g3Cam', 35), back = 4 + h * 1.2, camD = Math.max(0, g3D - back), cam = posAt(camD);
+  const alt = g3Ground(cam, camD) + h;
+  g3Alt = g3Alt == null ? alt : g3Alt + (alt - g3Alt) * Math.min(1, dt * 2);
+  const brg = bearing(posAt(Math.max(0, g3D - 10)), posAt(g3D + 30));
+  if (g3Brg == null) g3Brg = brg;
+  const db = ((brg - g3Brg + 540) % 360) - 180; g3Brg = (g3Brg + db * Math.min(1, dt * 2) + 360) % 360;
+  const pitch = -(Math.atan(h / (40 + h * 3)) * 180 / Math.PI + 3);
+  try { g3v.camera.setView({ destination: C.Cartesian3.fromDegrees(cam.lon, cam.lat, g3Alt), orientation: { heading: C.Math.toRadians(g3Brg), pitch: C.Math.toRadians(pitch), roll: 0 } }); } catch (e) {}
 }
 
 // speed the scenery up / down with the rider, pause when stopped
