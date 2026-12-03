@@ -98,7 +98,7 @@ body.immersive .hud .b{font-size:52px}
 </head>
 <body>
 <header>
-  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v18</span></h1>
+  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v19</span></h1>
   <button class="primary" id="btnBike">Connect bike</button>
   <button id="btnHr">Connect HR strap</button>
   <button id="btnScenery">Scenery</button>
@@ -171,7 +171,8 @@ body.immersive .hud .b{font-size:52px}
     </div>
     <div class="svrow" id="g3Row" hidden>
       <input type="password" id="g3Key" placeholder="Google Maps API key (Map Tiles API)" autocomplete="off">
-      <label>Camera <select id="g3Cam"><option value="2">Eye level</option><option value="12">Low</option><option value="35" selected>Drone</option><option value="90">High</option></select></label>
+      <label>Camera <select id="g3View"><option value="1.5" selected>Eye level</option><option value="5">Low</option><option value="12">Medium</option><option value="35">Drone</option></select></label>
+      <label>Height <button type="button" id="g3Down">Lower</button> <button type="button" id="g3Up">Higher</button> <span id="g3TrimTxt"></span></label>
       <label>Detail <select id="g3Q"><option value="24">Fast</option><option value="16" selected>Normal</option><option value="8">Sharp</option></select></label>
     </div>
     <div id="scInfo"></div>
@@ -823,7 +824,7 @@ render(); drawChart();
 // ---------- scenery (speed-synced video) ----------
 const vid = $('vid');
 let scKind = null, ytPlayer = null, ytRates = [1], ytReady = false, ytRate = 1, ytPlaying = false, scSmooth = 0, ytApi = null;
-const SCKEYS = ['scSrc', 'scUrl', 'scSpeed', 'scSync', 'scSound', 'scCredit', 'svProv', 'svStep', 't3Img', 't3Cam', 't3Line', 't3Osm', 'g3Cam', 'g3Q'];
+const SCKEYS = ['scSrc', 'scUrl', 'scSpeed', 'scSync', 'scSound', 'scCredit', 'svProv', 'svStep', 't3Img', 't3Cam', 't3Line', 't3Osm', 'g3View', 'g3Q'];
 const scSave = () => { try { localStorage.setItem('bikeLiveScenery', JSON.stringify(Object.fromEntries(SCKEYS.map(k => [k, $(k).type === 'checkbox' ? $(k).checked : $(k).value])))); } catch (e) {} };
 try { const sv = JSON.parse(localStorage.getItem('bikeLiveScenery') || '{}'); SCKEYS.forEach(k => { if (sv[k] == null) return; if ($(k).type === 'checkbox') $(k).checked = sv[k]; else $(k).value = sv[k]; }); } catch (e) {}
 SCKEYS.forEach(k => $(k).addEventListener('change', () => { scSave(); scSrcUi(); applySound(); showCredit(); }));
@@ -1263,6 +1264,9 @@ const CS_VER = '1.148.1', CS_CDN = `https://cdn.jsdelivr.net/npm/cesium@${CS_VER
 let csLoad = null, g3v = null, g3Set = null, g3Raf = 0, g3D = 0, g3Alt = null, g3Brg = null, g3Last = 0, g3Offs = [], g3Off = null, g3Samp = 0;
 try { $('g3Key').value = localStorage.getItem('bikeLiveGoogle3DKey') || localStorage.getItem('bikeLiveGsvKey') || ''; } catch (e) {}
 $('g3Key').addEventListener('change', () => { try { localStorage.setItem('bikeLiveGoogle3DKey', $('g3Key').value.trim()); } catch (e) {} });
+let g3Trim = 0; try { g3Trim = +localStorage.getItem('bikeLiveG3Trim') || 0; } catch (e) {}
+const g3TrimUi = () => { $('g3TrimTxt').textContent = g3Trim ? `(${g3Trim > 0 ? '+' : ''}${g3Trim} m)` : ''; try { localStorage.setItem('bikeLiveG3Trim', g3Trim); } catch (e) {} };
+$('g3Down').addEventListener('click', () => { g3Trim -= 2; g3TrimUi(); }); $('g3Up').addEventListener('click', () => { g3Trim += 2; g3TrimUi(); }); g3TrimUi();
 $('g3Q').addEventListener('change', () => { if (g3Set) g3Set.maximumScreenSpaceError = num('g3Q', 16); });
 function loadCesium() {
   if (csLoad) return csLoad;
@@ -1335,8 +1339,8 @@ function g3Frame(now) {
   g3D += (rActive && pedalling ? rVSpeed / 3.6 : 0) * dt;
   g3D += (rDist - g3D) * Math.min(1, dt * 0.8);
   g3D = Math.max(0, Math.min(route.total, g3D));
-  const h = num('g3Cam', 35), back = 4 + h * 1.2, camD = Math.max(0, g3D - back), cam = posAt(camD);
-  const alt = g3Ground(cam, camD) + h;
+  const h = num('g3View', 1.5), back = 3 + h * 1.2, camD = Math.max(0, g3D - back), cam = posAt(camD);
+  const alt = g3Ground(posAt(g3D), g3D) - eleAt(g3D) + eleAt(camD) + h + g3Trim;
   g3Alt = g3Alt == null ? alt : g3Alt + (alt - g3Alt) * Math.min(1, dt * 2);
   const brg = bearing(posAt(Math.max(0, g3D - 10)), posAt(g3D + 30));
   if (g3Brg == null) g3Brg = brg;
