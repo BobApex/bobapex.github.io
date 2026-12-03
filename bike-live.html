@@ -59,7 +59,8 @@ input[type=text]{width:100%;background:var(--bg);color:var(--text);border:1px so
 .hud{position:absolute;padding:8px 12px;background:rgba(0,0,0,.5);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border-radius:10px;color:#fff;font-variant-numeric:tabular-nums;line-height:1.2}
 .hud .b{font-size:34px;font-weight:700}.hud .u{font-size:13px;opacity:.75;margin-left:3px}
 .hud .s{font-size:14px;opacity:.9}
-.hud.tl{top:12px;left:12px}.hud.tr{top:12px;right:12px;text-align:right}.hud.bl{bottom:12px;left:12px}.hud.br{bottom:12px;right:12px;padding:4px}
+.pvbar{display:inline-flex;align-items:center;gap:4px;margin-left:8px;color:var(--muted)}.pvbar button{padding:6px 10px;font-size:16px;min-width:0}
+.hud.tl{top:12px;left:12px}.hud.tc{top:12px;left:50%;transform:translateX(-50%);padding:2px 6px;display:flex;align-items:center;gap:2px}.hud.tc .s{min-width:64px;text-align:center;font-size:13px}.hud.tr{top:12px;right:12px;text-align:right}.hud.bl{bottom:12px;left:12px}.hud.br{bottom:12px;right:12px;padding:4px}
 .hud[hidden],.stage .ph[hidden]{display:none}
 .stage .t3d{position:absolute!important;inset:0;width:100%;height:100%}
 .t3d[hidden]{display:none}
@@ -71,7 +72,7 @@ input[type=text]{width:100%;background:var(--bg);color:var(--text);border:1px so
 .g3d .cesium-widget-credits{font-size:10px}
 .svimg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .7s ease}
 .svimg.on{opacity:1}
-.svbadge{position:absolute;top:12px;left:50%;transform:translateX(-50%);font-size:12px;background:rgba(0,0,0,.55);color:#fff;padding:4px 10px;border-radius:999px}
+.svbadge{position:absolute;top:64px;left:50%;transform:translateX(-50%);font-size:12px;background:rgba(0,0,0,.55);color:#fff;padding:4px 10px;border-radius:999px}
 .svbadge[hidden]{display:none}
 .svrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
 .svrow[hidden]{display:none}
@@ -98,7 +99,7 @@ body.immersive .hud .b{font-size:52px}
 </head>
 <body>
 <header>
-  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v20</span></h1>
+  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v21</span></h1>
   <button class="primary" id="btnBike">Connect bike</button>
   <button id="btnHr">Connect HR strap</button>
   <button id="btnScenery">Scenery</button>
@@ -124,6 +125,7 @@ body.immersive .hud .b{font-size:52px}
       <div class="svbadge" id="svBadge" hidden></div>
       <div class="ph" id="scPh">Choose some scenery below: paste a YouTube link, an open-licence video link (e.g. Wikimedia Commons), or pick a video file.</div>
       <div class="hud tl"><div><span class="b" id="hSpeed">—</span><span class="u">km/h</span></div><div class="s"><span id="hPower">—</span> W · <span id="hCad">—</span> rpm</div></div>
+      <div class="hud tc" id="pvHud" hidden><button type="button" data-pv="rew" title="Rewind" aria-label="Rewind">⏪</button><button type="button" data-pv="play" title="Play" aria-label="Play">▶</button><button type="button" data-pv="pause" title="Pause" aria-label="Pause">⏸</button><button type="button" data-pv="ff" title="Fast forward" aria-label="Fast forward">⏩</button><span class="s pvTxt"></span></div>
       <div class="hud tr"><div class="s" id="hTime">0:00</div><div class="s" id="hDist">0.00 km</div><div class="s" id="hHr"></div></div>
       <div class="hud bl" id="hRoute" hidden><div><span class="b" id="hGrade">0.0</span><span class="u">%</span></div><div class="s" id="hTarget"></div></div>
       <div class="hud br"><button id="btnImm" aria-label="Full screen">⤢</button></div>
@@ -195,6 +197,7 @@ body.immersive .hud .b{font-size:52px}
       <label>or <input type="file" id="gpxFile" accept=".gpx,application/gpx+xml"></label>
       <button class="primary" id="btnRouteGo">Start route</button>
       <button id="btnRouteStop">Stop</button>
+      <span class="pvbar" id="pvBar">Preview <button type="button" data-pv="rew" title="Rewind" aria-label="Rewind">⏪</button><button type="button" data-pv="play" title="Play" aria-label="Play">▶</button><button type="button" data-pv="pause" title="Pause" aria-label="Pause">⏸</button><button type="button" data-pv="ff" title="Fast forward" aria-label="Fast forward">⏩</button><span class="pvTxt" style="color:var(--muted);margin-left:4px"></span></span>
     </div>
     <div class="row" style="margin-top:8px">
       <label>Flat level <input type="number" id="optFlat" min="1" max="32" value="6"></label>
@@ -595,6 +598,7 @@ const ROUTES = [
 
 // Route model: pts = [{d (m), e (m)}], resampled every 100 m
 let route = null, rDist = 0, rClimb = 0, rTime = 0, rActive = false, lastTarget = null, rVSpeed = 0;
+let pvRate = 0, pvLevel = 0, pvLast = performance.now();   // route preview (see below)
 
 function fromSegs(r) {
   const pts = [{ d: 0, e: r.start }]; let d = 0, e = r.start;
@@ -737,7 +741,7 @@ RKEYS.forEach(k => $(k).addEventListener('change', () => {
   renderRoute();
 }));
 
-function loadRoute(r) { route = r; rDist = 0; rClimb = 0; rTime = 0; rActive = false; lastTarget = null; $('routeInfo').textContent = r.note || ''; renderRoute(); }
+function loadRoute(r) { route = r; rDist = 0; pvRate = 0; rClimb = 0; rTime = 0; rActive = false; lastTarget = null; $('routeInfo').textContent = r.note || ''; renderRoute(); }
 $('routeSel').innerHTML = ROUTES.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
 $('routeSel').onchange = () => loadRoute(fromSegs(ROUTES.find(r => r.id === $('routeSel').value)));
 $('gpxFile').onchange = async ev => {
@@ -1227,8 +1231,7 @@ function t3Frame(now) {
   t3Raf = requestAnimationFrame(t3Frame);
   if (!map3d || !route) return;
   const dt = Math.min(0.25, (now - t3Last) / 1000); t3Last = now;
-  const pedalling = (M.cadence.v || 0) > 0 || (M.power.v || 0) > 0;
-  const v = rActive && pedalling ? rVSpeed / 3.6 : 0;
+  const v = routeMps();
   t3D += v * dt;
   t3D += (rDist - t3D) * Math.min(1, dt * 0.8);          // stay locked to the route position
   t3D = Math.max(0, Math.min(route.total, t3D));
@@ -1341,8 +1344,7 @@ function g3Frame(now) {
   g3Raf = requestAnimationFrame(g3Frame);
   if (!g3v || !route) return;
   const C = window.Cesium, dt = Math.min(0.25, (now - g3Last) / 1000); g3Last = now;
-  const pedalling = (M.cadence.v || 0) > 0 || (M.power.v || 0) > 0;
-  g3D += (rActive && pedalling ? rVSpeed / 3.6 : 0) * dt;
+  g3D += routeMps() * dt;
   g3D += (rDist - g3D) * Math.min(1, dt * 0.8);
   g3D = Math.max(0, Math.min(route.total, g3D));
   const h = num('g3View', 1.5), back = 3 + h * 1.2, camD = Math.max(0, g3D - back), cam = posAt(camD);
@@ -1355,12 +1357,52 @@ function g3Frame(now) {
   try { g3v.camera.setView({ destination: C.Cartesian3.fromDegrees(cam.lon, cam.lat, g3Alt), orientation: { heading: C.Math.toRadians(g3Brg), pitch: C.Math.toRadians(pitch), roll: 0 } }); } catch (e) {}
 }
 
+// ---------- Preview: travel along the route without the bike ----------
+const PV_BASE = 25, PV_MULTS = [1, 2, 4, 8, 16];   // km/h, and fast-forward / rewind steps
+function pvMaxLevel() { return scKind === 'sv' ? 1 : PV_MULTS.length - 1; }   // street-view photos are fetched per 25 m: keep it gentle
+function pvUi() {
+  const kmh = Math.abs(pvRate) * 3.6;
+  const t = pvRate === 0 ? (route && rDist > 0 ? 'Paused' : '') : `${pvRate < 0 ? '◀ ' : ''}${Math.round(kmh)} km/h${PV_MULTS[pvLevel] > 1 ? ' ×' + PV_MULTS[pvLevel] : ''}`;
+  document.querySelectorAll('.pvTxt').forEach(e => { e.textContent = t; });
+  $('pvHud').hidden = !route || !scKind;
+}
+function pvSet(dir, level) {
+  if (!route) $('routeSel').onchange();
+  if (dir !== 0 && rActive) { rActive = false; }          // previewing takes over from riding
+  pvLevel = Math.max(0, Math.min(pvMaxLevel(), level));
+  if (dir > 0 && rDist >= route.total) rDist = 0;
+  pvRate = dir * PV_BASE / 3.6 * PV_MULTS[pvLevel];
+  pvLast = performance.now(); pvUi(); renderRoute();
+}
+function pvAct(a) {
+  if (a === 'play') pvSet(1, 0);
+  else if (a === 'pause') pvSet(0, 0);
+  else if (a === 'ff') pvSet(1, pvRate > 0 ? pvLevel + 1 : 1);
+  else if (a === 'rew') pvSet(-1, pvRate < 0 ? pvLevel + 1 : 0);
+}
+document.querySelectorAll('[data-pv]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); pvAct(b.dataset.pv); }));
+setInterval(() => {
+  const now = performance.now(), dt = Math.min(0.5, (now - pvLast) / 1000); pvLast = now;
+  if (!pvRate || !route) return;
+  if (rActive) { pvRate = 0; pvUi(); return; }           // rider pressed Start route
+  rDist = Math.max(0, Math.min(route.total, rDist + pvRate * dt));
+  if (rDist <= 0 || rDist >= route.total) pvRate = 0;
+  renderRoute(); pvUi();
+}, 200);
+// how fast the scenery should move along the route (m/s): preview, else the rider when pedalling
+function routeMps() {
+  if (pvRate) return pvRate;
+  const pedalling = (M.cadence.v || 0) > 0 || (M.power.v || 0) > 0;
+  return rActive && pedalling ? rVSpeed / 3.6 : 0;
+}
+
 // speed the scenery up / down with the rider, pause when stopped
 let svCount = 0;
 function sceneryTick() {
+  $('pvHud').hidden = !route || !scKind;
   if (svOn && ++svCount % 2 === 0) svTick();
   const pedalling = (M.cadence.v || 0) > 0 || (M.power.v || 0) > 0;
-  const live = rActive ? (pedalling ? rVSpeed : 0) : (M.speed.v || 0);
+  const live = pvRate ? Math.max(0, pvRate * 3.6) : rActive ? (pedalling ? rVSpeed : 0) : (M.speed.v || 0);
   scSmooth += 0.35 * (live - scSmooth);
   const filmed = Math.max(1, num('scSpeed', 20)), sync = $('scSync').checked;
   const go = !sync || scSmooth > 2;
