@@ -94,7 +94,7 @@ body.immersive .hud .b{font-size:52px}
 </head>
 <body>
 <header>
-  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v16</span></h1>
+  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v17</span></h1>
   <button class="primary" id="btnBike">Connect bike</button>
   <button id="btnHr">Connect HR strap</button>
   <button id="btnScenery">Scenery</button>
@@ -153,12 +153,14 @@ body.immersive .hud .b{font-size:52px}
     </div>
     <div class="svrow" id="t3Row" hidden>
       <select id="t3Img" aria-label="Aerial imagery">
+        <option value="draw">Drawn landscape: sharp, no key needed</option>
         <option value="mt">Aerial photos: MapTiler Satellite (free key)</option>
         <option value="s2">Satellite: Sentinel-2 2024 (no key, blurry up close)</option>
         <option value="custom">Custom tile URL ({z}/{x}/{y})</option>
       </select>
       <input type="password" id="t3Key" placeholder="MapTiler API key" autocomplete="off">
       <label>Camera <select id="t3Cam"><option value="2">Eye level</option><option value="12" selected>Low</option><option value="35">Drone</option><option value="90">High</option></select></label>
+      <label><input type="checkbox" id="t3Osm" checked> 3D buildings &amp; woods</label>
       <label><input type="checkbox" id="t3Line" checked> Show route line</label>
     </div>
     <div id="scInfo"></div>
@@ -810,7 +812,7 @@ render(); drawChart();
 // ---------- scenery (speed-synced video) ----------
 const vid = $('vid');
 let scKind = null, ytPlayer = null, ytRates = [1], ytReady = false, ytRate = 1, ytPlaying = false, scSmooth = 0, ytApi = null;
-const SCKEYS = ['scSrc', 'scUrl', 'scSpeed', 'scSync', 'scSound', 'scCredit', 'svProv', 'svStep', 't3Img', 't3Cam', 't3Line'];
+const SCKEYS = ['scSrc', 'scUrl', 'scSpeed', 'scSync', 'scSound', 'scCredit', 'svProv', 'svStep', 't3Img', 't3Cam', 't3Line', 't3Osm'];
 const scSave = () => { try { localStorage.setItem('bikeLiveScenery', JSON.stringify(Object.fromEntries(SCKEYS.map(k => [k, $(k).type === 'checkbox' ? $(k).checked : $(k).value])))); } catch (e) {} };
 try { const sv = JSON.parse(localStorage.getItem('bikeLiveScenery') || '{}'); SCKEYS.forEach(k => { if (sv[k] == null) return; if ($(k).type === 'checkbox') $(k).checked = sv[k]; else $(k).value = sv[k]; }); } catch (e) {}
 SCKEYS.forEach(k => $(k).addEventListener('change', () => { scSave(); scSrcUi(); applySound(); showCredit(); }));
@@ -964,6 +966,12 @@ function posAt(d) {
   const a = G[lo], b = G[hi], f = b.d > a.d ? (d - a.d) / (b.d - a.d) : 0;
   return { lat: a.lat + f * (b.lat - a.lat), lon: a.lon + f * (b.lon - a.lon) };
 }
+function destPt(p, brgDeg, d) {
+  const R = 6371008.8, br = brgDeg * Math.PI / 180, la = p.lat * Math.PI / 180, lo = p.lon * Math.PI / 180, k = d / R;
+  const la2 = Math.asin(Math.sin(la) * Math.cos(k) + Math.cos(la) * Math.sin(k) * Math.cos(br));
+  const lo2 = lo + Math.atan2(Math.sin(br) * Math.sin(k) * Math.cos(la), Math.cos(k) - Math.sin(la) * Math.sin(la2));
+  return { lat: la2 * 180 / Math.PI, lon: lo2 * 180 / Math.PI };
+}
 function bearing(a, b) {
   const y = Math.sin((b.lon - a.lon) * RAD) * Math.cos(b.lat * RAD);
   const x = Math.cos(a.lat * RAD) * Math.sin(b.lat * RAD) - Math.sin(a.lat * RAD) * Math.cos(b.lat * RAD) * Math.cos((b.lon - a.lon) * RAD);
@@ -1079,15 +1087,16 @@ async function svTick() {
 // MapLibre GL (open source) + free AWS Terrain Tiles (Terrarium DEM) + aerial imagery, camera flown along the route.
 const ML_VER = '5.13.0', ML_CDN = `https://cdn.jsdelivr.net/npm/maplibre-gl@${ML_VER}/dist/`;
 const t3Keys = { mt: 'bikeLiveMapTilerKey', custom: 'bikeLiveCustomTiles' };
-let map3d = null, t3Raf = 0, t3D = 0, t3Alt = null, t3Brg = null, t3Last = 0, mlLoad = null;
+let map3d = null, t3Err = 0, t3Raf = 0, t3D = 0, t3Alt = null, t3Brg = null, t3Last = 0, mlLoad = null;
 function t3KeyUi() {
   const k = $('t3Img').value;
-  $('t3Key').hidden = k === 's2';
+  $('t3Key').hidden = k === 's2' || k === 'draw';
   $('t3Key').type = k === 'custom' ? 'text' : 'password';
   $('t3Key').placeholder = k === 'mt' ? 'MapTiler API key' : 'https://…/{z}/{x}/{y}.jpg';
   try { $('t3Key').value = t3Keys[k] ? (localStorage.getItem(t3Keys[k]) || '') : ''; } catch (e) { $('t3Key').value = ''; }
 }
 $('t3Img').addEventListener('change', t3KeyUi);
+$('t3Osm').addEventListener('change', () => { if (map3d) ['wood3d', 'bld'].forEach(id => { if (map3d.getLayer(id)) map3d.setLayoutProperty(id, 'visibility', $('t3Osm').checked ? 'visible' : 'none'); }); });
 $('t3Key').addEventListener('change', () => { const k = t3Keys[$('t3Img').value]; if (k) try { localStorage.setItem(k, $('t3Key').value.trim()); } catch (e) {} });
 $('t3Line').addEventListener('change', () => { if (map3d && map3d.getLayer('route')) map3d.setLayoutProperty('route', 'visibility', $('t3Line').checked ? 'visible' : 'none'); });
 t3KeyUi(); scSrcUi();
@@ -1105,10 +1114,59 @@ function loadMapLibre() {
 }
 function t3ImagerySource() {
   const k = $('t3Img').value, key = $('t3Key').value.trim();
+  if (k === 'draw') return { src: null, credit: 'Drawn from OpenStreetMap' };
   if (k === 'mt') return { src: { type: 'raster', url: `https://api.maptiler.com/tiles/satellite-v2/tiles.json?key=${encodeURIComponent(key)}`, tileSize: 256 }, credit: 'Imagery © MapTiler', need: 'Paste your MapTiler API key first.' };
   if (k === 'custom') return { src: { type: 'raster', tiles: [key], tileSize: 256, attribution: 'Custom imagery' }, credit: 'Custom imagery', need: 'Paste a tile URL containing {z}, {x} and {y}.' };
   return { src: { type: 'raster', tiles: ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg'], tileSize: 256, maxzoom: 14,
     attribution: '<a href="https://cloudless.eox.at">EOxCloudless 2024</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2024)' }, credit: 'Sentinel-2 cloudless 2024 by EOX (CC BY-NC-SA 4.0)' };
+}
+// OpenStreetMap detail (OpenFreeMap vector tiles, OpenMapTiles schema): drawn ground, roads, 3D buildings and woods
+function t3Style(im, lat) {
+  const draw = !im.src, osm = draw || $('t3Osm').checked;
+  const vis = on => on ? 'visible' : 'none';
+  const pxPerM = z => Math.pow(2, z) * 256 / (40075016.7 * Math.cos(lat * Math.PI / 180));
+  const metres = w => ['interpolate', ['exponential', 2], ['zoom'], 10, ['*', w, pxPerM(10)], 22, ['*', w, pxPerM(22)]];
+  const roadW = ['match', ['get', 'class'], 'motorway', 14, 'trunk', 12, 'primary', 10, 'secondary', 8, 'tertiary', 7, 'minor', 6, 'service', 4, 'track', 3, 'path', 1.5, 5];
+  const sources = {
+    dem: { type: 'raster-dem', tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'], encoding: 'terrarium', tileSize: 256, maxzoom: 15,
+           attribution: 'Terrain: <a href="https://registry.opendata.aws/terrain-tiles/">Terrain Tiles (Mapzen, AWS Open Data)</a>' },
+    route: { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: route.geo.map(g => [g.lon, g.lat]) } } }
+  };
+  if (im.src) sources.img = im.src;
+  if (osm) sources.osm = { type: 'vector', url: 'https://tiles.openfreemap.org/planet',
+    attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> <a href="https://www.openmaptiles.org/">© OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' };
+  const layers = [{ id: 'bg', type: 'background', paint: { 'background-color': draw ? '#93b26a' : '#6d7f5a' } }];
+  if (im.src) layers.push({ id: 'img', type: 'raster', source: 'img' });
+  if (draw) layers.push(
+    { id: 'landuse', type: 'fill', source: 'osm', 'source-layer': 'landuse',
+      paint: { 'fill-color': ['match', ['get', 'class'], ['residential', 'suburb', 'neighbourhood', 'commercial', 'retail', 'industrial'], '#c4bcae', ['cemetery', 'pitch', 'stadium', 'playground'], '#8fbf66', '#a9bd84'], 'fill-opacity': 0.85 } },
+    { id: 'landcover', type: 'fill', source: 'osm', 'source-layer': 'landcover',
+      paint: { 'fill-color': ['match', ['get', 'class'], 'wood', '#4c7a3a', 'grass', '#8fbe63', 'farmland', '#b3c47e', 'wetland', '#7fa58a', 'sand', '#e3d6a5', 'rock', '#b0aba0', 'ice', '#f2f5f7', '#9bba6f'] } },
+    { id: 'park', type: 'fill', source: 'osm', 'source-layer': 'park', paint: { 'fill-color': '#86b85c', 'fill-opacity': 0.6 } },
+    { id: 'water', type: 'fill', source: 'osm', 'source-layer': 'water', paint: { 'fill-color': '#5f94c6' } },
+    { id: 'waterway', type: 'line', source: 'osm', 'source-layer': 'waterway', paint: { 'line-color': '#5f94c6', 'line-width': metres(4) } },
+    { id: 'road-edge', type: 'line', source: 'osm', 'source-layer': 'transportation',
+      filter: ['all', ['==', ['geometry-type'], 'LineString'], ['!', ['in', ['get', 'class'], ['literal', ['rail', 'transit', 'ferry', 'aerialway', 'path', 'track']]]], ['!=', ['get', 'brunnel'], 'tunnel']],
+      layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#6f6a5c', 'line-width': metres(['+', roadW, 1.2]) } },
+    { id: 'road', type: 'line', source: 'osm', 'source-layer': 'transportation',
+      filter: ['all', ['==', ['geometry-type'], 'LineString'], ['!', ['in', ['get', 'class'], ['literal', ['rail', 'transit', 'ferry', 'aerialway']]]], ['!=', ['get', 'brunnel'], 'tunnel']],
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: { 'line-color': ['match', ['get', 'class'], ['track', 'path'], '#c2ab80', '#7d7d7a'], 'line-width': metres(roadW) } },
+    { id: 'centre', type: 'line', source: 'osm', 'source-layer': 'transportation',
+      filter: ['all', ['==', ['geometry-type'], 'LineString'], ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary']]], ['!=', ['get', 'brunnel'], 'tunnel']],
+      paint: { 'line-color': '#f2f2ea', 'line-width': metres(0.15), 'line-dasharray': [6, 9] } }
+  );
+  layers.push({ id: 'route', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round', visibility: vis($('t3Line').checked) },
+    paint: { 'line-color': '#ff8a3d', 'line-width': draw ? metres(0.8) : ['interpolate', ['linear'], ['zoom'], 12, 2, 18, 10], 'line-opacity': draw ? 0.45 : 0.75 } });
+  if (osm) layers.push(
+    { id: 'wood3d', type: 'fill-extrusion', source: 'osm', 'source-layer': 'landcover', filter: ['==', ['get', 'class'], 'wood'], layout: { visibility: vis($('t3Osm').checked) },
+      paint: { 'fill-extrusion-color': '#3d6630', 'fill-extrusion-height': 14, 'fill-extrusion-opacity': 0.95 } },
+    { id: 'bld', type: 'fill-extrusion', source: 'osm', 'source-layer': 'building', layout: { visibility: vis($('t3Osm').checked) },
+      paint: { 'fill-extrusion-color': ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 6], 4, '#c98f6b', 12, '#d6c7b2', 40, '#c9ccd1'],
+               'fill-extrusion-height': ['max', 3, ['coalesce', ['get', 'render_height'], 6]], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0], 'fill-extrusion-opacity': 1 } }
+  );
+  return { version: 8, sources, layers, terrain: { source: 'dem', exaggeration: 1 },
+    sky: { 'sky-color': '#79a8dc', 'horizon-color': '#dde8f2', 'fog-color': '#dde8f2', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.6, 'atmosphere-blend': 0 } };
 }
 function t3Stop() {
   cancelAnimationFrame(t3Raf); t3Raf = 0;
@@ -1120,36 +1178,21 @@ async function t3Start() {
   if (!route || !route.geo) { $('scPh').hidden = false; return scMsg('The 3D landscape needs a route with map coordinates: open Route and import a GPX file first.'); }
   let im = t3ImagerySource(), note = '';
   if (im.need && !$('t3Key').value.trim()) {
-    note = $('t3Img').value === 'mt' ? ' No MapTiler key yet, so using Sentinel-2 satellite (blurry close up). Add a free MapTiler key for sharp aerial photos.' : ' No tile URL, so using Sentinel-2 satellite.';
-    const keep = $('t3Img').value; $('t3Img').value = 's2'; im = t3ImagerySource(); $('t3Img').value = keep;
+    note = $('t3Img').value === 'mt' ? ' No MapTiler key yet, so showing the drawn landscape. Add a free MapTiler key for aerial photos.' : ' No tile URL, so showing the drawn landscape.';
+    const keep = $('t3Img').value; $('t3Img').value = 'draw'; im = t3ImagerySource(); $('t3Img').value = keep;
   }
   const k = t3Keys[$('t3Img').value]; if (k) try { localStorage.setItem(k, $('t3Key').value.trim()); } catch (e) {}
   scMsg('Loading 3D engine…');
   try { await loadMapLibre(); } catch (e) { return scMsg(errText(e)); }
   scKind = 't3d'; $('scPh').hidden = true; $('t3d').hidden = false;
-  t3D = rDist; t3Alt = null; t3Brg = null;
+  t3D = rDist; t3Alt = null; t3Brg = null; t3Err = 0;
   const p0 = posAt(t3D);
+  const style = t3Style(im, p0.lat);
   try {
   map3d = new maplibregl.Map({
-    container: 't3d', interactive: false, maxPitch: 95, fadeDuration: 0, attributionControl: false,
+    container: 't3d', interactive: false, maxPitch: 95, maxZoom: 24, fadeDuration: 0, attributionControl: false,
     center: [p0.lon, p0.lat], zoom: 15, pitch: 75, bearing: bearingAt(t3D),
-    style: {
-      version: 8,
-      sources: {
-        img: im.src,
-        dem: { type: 'raster-dem', tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'], encoding: 'terrarium', tileSize: 256, maxzoom: 15,
-               attribution: 'Terrain: <a href="https://registry.opendata.aws/terrain-tiles/">Terrain Tiles (Mapzen, AWS Open Data)</a>' },
-        route: { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: route.geo.map(g => [g.lon, g.lat]) } } }
-      },
-      layers: [
-        { id: 'bg', type: 'background', paint: { 'background-color': '#6d7f5a' } },
-        { id: 'img', type: 'raster', source: 'img' },
-        { id: 'route', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round', visibility: $('t3Line').checked ? 'visible' : 'none' },
-          paint: { 'line-color': '#ff8a3d', 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 2, 18, 10], 'line-opacity': 0.75 } }
-      ],
-      terrain: { source: 'dem', exaggeration: 1 },
-      sky: { 'sky-color': '#79a8dc', 'horizon-color': '#d9e6f2', 'fog-color': '#d9e6f2', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.7, 'fog-ground-blend': 0.85, 'atmosphere-blend': 0 }
-    }
+    style
   });
   } catch (e) { t3Stop(); $('scPh').hidden = false; return scMsg('3D view could not start on this device: ' + errText(e)); }
   map3d.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-right');
@@ -1157,9 +1200,15 @@ async function t3Start() {
   map3d.on('error', ev => { const m = ev && ev.error && ev.error.message || ''; if (/401|403|key/i.test(m)) scMsg('The imagery service rejected the key or URL.'); });
   map3d.once('load', () => scMsg(`3D landscape on ${route.name}. Start the route and ride; the camera follows your virtual position.${note}`));
   map3d.on('webglcontextlost', () => scMsg('The 3D view lost its graphics context. Tap Load to restart it.'));
-  $('credit').textContent = im.credit + ' · Terrain: AWS Terrain Tiles';
+  $('credit').textContent = im.credit + (style.sources.osm ? ' · © OpenStreetMap contributors, OpenMapTiles, OpenFreeMap' : '') + ' · Terrain: AWS Terrain Tiles';
   t3Last = performance.now();
   t3Raf = requestAnimationFrame(t3Frame);
+}
+// ground height from the 3D terrain; until its tile has loaded (MapLibre reports 0) use the GPX height
+function t3Ground(p, d) {
+  let g = null; try { g = map3d.queryTerrainElevation([p.lon, p.lat]); } catch (e) {}
+  const gpx = eleAt(d);
+  return g == null || !isFinite(g) || (g === 0 && Math.abs(gpx) > 3) ? gpx : g;
 }
 function t3Frame(now) {
   t3Raf = requestAnimationFrame(t3Frame);
@@ -1172,16 +1221,29 @@ function t3Frame(now) {
   t3D = Math.max(0, Math.min(route.total, t3D));
   const h = num('t3Cam', 12), back = 4 + h * 1.2;
   const camD = Math.max(0, t3D - back), cam = posAt(camD);
-  let ground = null;
-  try { ground = map3d.queryTerrainElevation([cam.lon, cam.lat]); } catch (e) {}
-  if (ground == null) ground = eleAt(camD);
+  const ground = t3Ground(cam, camD);
   const alt = ground + h;
   t3Alt = t3Alt == null ? alt : t3Alt + (alt - t3Alt) * Math.min(1, dt * 3);
   const brg = bearing(posAt(Math.max(0, t3D - 10)), posAt(t3D + 30));
   if (t3Brg == null) t3Brg = brg;
   let db = ((brg - t3Brg + 540) % 360) - 180; t3Brg = (t3Brg + db * Math.min(1, dt * 2) + 360) % 360;
-  const pitch = 90 - Math.atan(h / (40 + h * 1.5)) * 180 / Math.PI - 3;
-  try { map3d.jumpTo(map3d.calculateCameraOptionsFromCameraLngLatAltRotation([cam.lon, cam.lat], t3Alt, t3Brg, pitch)); } catch (e) {}
+  if (t3Alt < ground + 0.5) t3Alt = ground + 0.5;   // never put the camera underground
+  // Aim at a ground point ahead and set the zoom so the eye lands at t3Alt. (MapLibre's own
+  // camera-from-altitude helper breaks on hills and past ~84° pitch, so this is done by hand.)
+  const want = (90 - Math.atan(h / (40 + h * 3)) * 180 / Math.PI - 3) * Math.PI / 180;
+  let L = h * Math.tan(want), ctr = cam, dz = h;
+  for (let i = 0; i < 3; i++) {
+    ctr = destPt(cam, t3Brg, L);
+    dz = t3Alt - t3Ground(ctr, Math.min(route.total, camD + L));
+    if (dz < 0.5) break;                                  // steep climb ahead: keep L and look slightly up
+    L = Math.max(5, Math.min(400, dz * Math.tan(want)));
+  }
+  const pitch = Math.min(94, Math.atan2(L, dz) * 180 / Math.PI), dist = Math.hypot(L, dz);
+  try {
+    const ctc = map3d.transform.cameraToCenterDistance;
+    const zoom = Math.log2(ctc * 40075016.686 * Math.cos(ctr.lat * Math.PI / 180) / (dist * 512));
+    if (isFinite(zoom) && isFinite(ctr.lat) && isFinite(ctr.lon)) map3d.jumpTo({ center: [ctr.lon, ctr.lat], zoom: Math.min(24, zoom), pitch, bearing: t3Brg, roll: 0 });
+  } catch (e) { if (!t3Err) { t3Err = 1; scMsg('3D camera error: ' + errText(e) + '. Tap Load to restart.'); } }
 }
 
 // speed the scenery up / down with the rider, pause when stopped
