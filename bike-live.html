@@ -98,7 +98,7 @@ body.immersive .hud .b{font-size:52px}
 </head>
 <body>
 <header>
-  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v19</span></h1>
+  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v20</span></h1>
   <button class="primary" id="btnBike">Connect bike</button>
   <button id="btnHr">Connect HR strap</button>
   <button id="btnScenery">Scenery</button>
@@ -1322,13 +1322,19 @@ async function g3Start() {
 // The GPX height is above sea level; Google's mesh uses ellipsoid heights (about +48 m in the UK).
 // Learn the difference from the mesh itself, preferring the lowest readings so trees and cars are ignored.
 function g3Ground(p, d) {
+  // Google's mesh drapes over tree canopies and bridges, so a height reading there is the top of the trees.
+  // Learn the GPX-to-mesh offset from the lowest early readings, then only let it drift slowly,
+  // ignoring readings more than 1.5 m above the road (trees, buildings) or 4 m below (holes in the mesh).
   const C = window.Cesium, gpx = eleAt(d);
   if (performance.now() - g3Samp > 400) try {
     g3Samp = performance.now();
     const h = g3v.scene.sampleHeightSupported ? g3v.scene.sampleHeight(C.Cartographic.fromDegrees(p.lon, p.lat)) : undefined;
-    if (h != null && isFinite(h)) { g3Offs.push(h - gpx); if (g3Offs.length > 60) g3Offs.shift(); }
+    if (h != null && isFinite(h)) {
+      const o = h - gpx;
+      if (g3Offs.length < 8) { g3Offs.push(o); g3Off = Math.min(...g3Offs); }
+      else if (o < g3Off + 1.5 && o > g3Off - 4) g3Off += (o - g3Off) * 0.03;
+    }
   } catch (e) {}
-  if (g3Offs.length >= 5) { const a = [...g3Offs].sort((x, y) => x - y); const o = a[Math.floor(a.length * 0.2)]; g3Off = g3Off == null ? o : g3Off + (o - g3Off) * 0.05; }
   return gpx + (g3Off == null ? 48 : g3Off);
 }
 function g3Frame(now) {
