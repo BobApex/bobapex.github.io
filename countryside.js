@@ -226,11 +226,13 @@ export function start(o) {
     roof: new THREE.MeshLambertMaterial({ map: T.roof, vertexColors: true, side: THREE.DoubleSide }),
     crown: leafy(new THREE.MeshLambertMaterial({ vertexColors: true }), T.detail),
     trunk: new THREE.MeshLambertMaterial({ color: 0x5a4632 }),
+    bank: withDetail(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), T.detail, 0.35),
+    water: new THREE.MeshPhongMaterial({ color: 0x3f5f6e, specular: 0x9fb8c8, shininess: 90, transparent: true, opacity: 0.92 }),
   };
   // tree shapes (unit size): two lumpy broadleaf crowns, a conifer, a trunk
-  const lumpy = (seed) => {
+  const lumpy = (seed, detail = 2) => {
     // displaced icosphere; noise keyed by position so shared corners stay joined, then smoothed normals and leafy shading
-    const g = new THREE.IcosahedronGeometry(1, 2), p = g.attributes.position, r = rng(seed), v = new THREE.Vector3();
+    const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, r = rng(seed), v = new THREE.Vector3();
     const bumps = []; for (let i = 0; i < 9; i++) bumps.push([new THREE.Vector3(r() - 0.5, r() * 0.7 - 0.15, r() - 0.5).normalize(), 0.12 + r() * 0.22]);
     const keyOf = v3 => Math.round(v3.x * 1e4) + ',' + Math.round(v3.y * 1e4) + ',' + Math.round(v3.z * 1e4);
     const keys = [], cols = [];
@@ -249,7 +251,16 @@ export function start(o) {
     for (let i = 0; i < p.count; i++) { const a = acc.get(keys[i]), l = Math.hypot(...a) || 1; nrm.setXYZ(i, a[0] / l, a[1] / l, a[2] / l); }
     return g;
   };
-  const G = { crownA: lumpy(1), crownB: lumpy(2), conifer: (() => { const g = new THREE.ConeGeometry(1, 1, 9, 3).translate(0, 0.5, 0), n = g.attributes.position.count, c = []; for (let i = 0; i < n; i++) { const y = g.attributes.position.getY(i), k = 0.7 + y * 0.35; c.push(k, k, k); } g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); return g; })(), trunk: new THREE.CylinderGeometry(0.1, 0.16, 1, 6).translate(0, 0.5, 0) };
+  const merge = parts => {   // join a few blobs into one crown shape (non-indexed geometries)
+    const pos = [], nor = [], col = [], m3 = new THREE.Matrix3();
+    for (const [geo, m] of parts) { const g = geo.clone().applyMatrix4(m); for (const [arr, at] of [[pos, 'position'], [nor, 'normal'], [col, 'color']]) arr.push(...g.attributes[at].array); g.dispose(); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return g;
+  };
+  const M4 = (x, y, z, s, sy) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(s, sy || s, s));
+  const G = { crownA: lumpy(1), crownB: lumpy(2),
+    crownOval: (() => { const g = lumpy(3); g.scale(0.7, 1.45, 0.7); return g; })(),
+    crownSpread: merge([[lumpy(4, 1), M4(0, 0.05, 0, 0.75, 0.6)], [lumpy(5, 1), M4(0.55, -0.1, 0.2, 0.55, 0.5)], [lumpy(6, 1), M4(-0.5, -0.05, -0.25, 0.6, 0.5)], [lumpy(7, 1), M4(0.05, 0.25, -0.45, 0.5, 0.45)]]),
+    crownMulti: merge([[lumpy(8, 1), M4(0, 0.2, 0, 0.6)], [lumpy(9, 1), M4(0.35, -0.2, 0.25, 0.5)], [lumpy(10, 1), M4(-0.35, -0.25, -0.2, 0.5)]]), conifer: (() => { const g = new THREE.ConeGeometry(1, 1, 9, 3).translate(0, 0.5, 0), n = g.attributes.position.count, c = []; for (let i = 0; i < n; i++) { const y = g.attributes.position.getY(i), k = 0.7 + y * 0.35; c.push(k, k, k); } g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); return g; })(), trunk: new THREE.CylinderGeometry(0.1, 0.16, 1, 6).translate(0, 0.5, 0) };
 
   // ----- terrain heights -----
   const dem = new Map();
@@ -333,6 +344,30 @@ export function start(o) {
     if (!text) return null;
     try { return JSON.parse(text); } catch (e) { return null; }
   }
+  // all roads in one grid, so the camera can keep to the left-hand lane of whatever road the GPS track follows
+  const laneGrid = new Map(), LC = 30;
+  function addLaneRoad(pts, w, oneway) {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [x0, z0] = pts[i], [x1, z1] = pts[i + 1];
+      for (let a = Math.floor(Math.min(x0, x1) / LC) - 1; a <= Math.floor(Math.max(x0, x1) / LC) + 1; a++) for (let b = Math.floor(Math.min(z0, z1) / LC) - 1; b <= Math.floor(Math.max(z0, z1) / LC) + 1; b++) {
+        const k = a * 100003 + b; let arr = laneGrid.get(k); if (!arr) laneGrid.set(k, arr = []); arr.push([x0, z0, x1, z1, w, oneway]);
+      }
+    }
+  }
+  function laneOffset(x, z, dx, dz) {
+    const arr = laneGrid.get(Math.floor(x / LC) * 100003 + Math.floor(z / LC)); if (!arr) return [0, 0];
+    let best = null, bd = 14;
+    for (const sg of arr) {
+      const [x0, z0, x1, z1, w] = sg, sx = x1 - x0, sz = z1 - z0, L = Math.hypot(sx, sz) || 1;
+      if (Math.abs((sx * dx + sz * dz) / L) < 0.75) continue;          // must run the same way as the ride
+      const d = segDist(x, z, x0, z0, x1, z1); if (d < bd) { bd = d; best = sg; }
+    }
+    if (!best) return [0, 0];
+    const [x0, z0, x1, z1, w, oneway] = best, sx = x1 - x0, sz = z1 - z0, L2 = sx * sx + sz * sz || 1;
+    const t = Math.max(0, Math.min(1, ((x - x0) * sx + (z - z0) * sz) / L2)), px = x0 + sx * t, pz = z0 + sz * t;
+    const lat = oneway ? w * 0.22 : w >= 5 ? w * 0.25 : w * 0.12;     // UK: keep left
+    return [px + dz * lat - x, pz - dx * lat - z];
+  }
   function ingest(data) {
     const seen = ingest.seen || (ingest.seen = new Set());
     for (const e of data.elements || []) {
@@ -345,6 +380,7 @@ export function start(o) {
       if (!rings.length || rings[0].length < 2) continue;
       const pts = rings[0], bb = bboxOf(rings.flat());
       if (t.highway && !t.area && t.tunnel !== 'yes' && t.highway !== 'construction' && t.highway !== 'proposed') {
+        if (ROADW[t.highway] || PATHS.has(t.highway)) addLaneRoad(pts, ROADW[t.highway] ? (+t.width > 1 && +t.width < 15 ? +t.width : ROADW[t.highway]) : 1.6, t.oneway === 'yes' || t.junction === 'roundabout');
         if (ROADW[t.highway]) index('roads', { pts, w: +t.width > 1 && +t.width < 15 ? +t.width : ROADW[t.highway], kind: t.highway === 'track' ? 'track' : MAJOR.has(t.highway) ? 'major' : 'lane', bb }, bb);
         else if (PATHS.has(t.highway)) index('roads', { pts, w: 1.6, kind: 'path', bb }, bb);
         continue;
@@ -353,7 +389,7 @@ export function start(o) {
       if (t.barrier === 'hedge') { index('hedges', { pts, id: e.id, bb }, bb); continue; }
       if (t.barrier === 'wall' || t.barrier === 'retaining_wall') { index('walls', { pts, bb }, bb); continue; }
       if (t.natural === 'tree_row') { index('rows', { pts, id: e.id, bb }, bb); continue; }
-      if (t.waterway) { index('water', { pts, w: t.waterway === 'river' ? 12 : t.waterway === 'canal' ? 9 : 2.5, bb }, bb); continue; }
+      if (t.waterway) { index('water', { pts, w: t.waterway === 'river' ? 12 : t.waterway === 'canal' ? 9 : t.waterway === 'stream' ? 2.2 : 1.3, bb }, bb); continue; }
       const st = areaStyle(t, e.id); if (st && (e.type === 'relation' || pts.length >= 4)) index('areas', { rings, st, id: e.id, bb }, bb);
     }
   }
@@ -399,6 +435,7 @@ export function start(o) {
     };
     for (const r of f.roads) for (let i = 0; i < r.pts.length - 1; i++) add(r.pts[i][0], r.pts[i][1], r.pts[i + 1][0], r.pts[i + 1][1], r.w / 2);
     for (let i = 0; i < routeXZ.length - 1; i++) add(routeXZ[i][1], routeXZ[i][2], routeXZ[i + 1][1], routeXZ[i + 1][2], 3.5);
+    for (const wv of f.water) for (let i = 0; i < wv.pts.length - 1; i++) add(wv.pts[i][0], wv.pts[i][1], wv.pts[i + 1][0], wv.pts[i + 1][1], wv.w / 2 + 2);
     return (x, z, margin) => { const a = grid.get(Math.floor(x / cell) * 100003 + Math.floor(z / cell)); if (!a) return true; for (const s of a) if (segDist(x, z, s[0], s[1], s[2], s[3]) < s[4] + margin) return false; return true; };
   }
   async function buildTile(w) {
@@ -410,6 +447,7 @@ export function start(o) {
     const inBuilding = (x, z) => { for (const b of bld) if (x > b.bb[0] - 1 && x < b.bb[2] + 1 && z > b.bb[1] - 1 && z < b.bb[3] + 1 && pip(x, z, [b.ring])) return true; return false; };
 
     // ground: mesh following the terrain, painted with fields, woods, roads and water
+    const treesOut = [];
     const N = TILE / STEP, pos = [], nor = [], uv = [], idx = [];
     for (let b = 0; b <= N; b++) for (let a = 0; a <= N; a++) {
       const gi = i * N + a, gj = j * N + b, h = nodeH(gi, gj);
@@ -434,16 +472,38 @@ export function start(o) {
       }
     }
     g.lineCap = 'round'; g.lineJoin = 'round';
-    for (const wv of f.water) { g.strokeStyle = '#4c7598'; g.lineWidth = wv.w * S; g.beginPath(); wv.pts.forEach((p, k) => { const [px, py] = P(p); k ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke(); }
     for (const pass of [0, 1]) for (const r of f.roads) {   // verge then surface (so distant roads still show)
       g.strokeStyle = pass ? (r.kind === 'track' || r.kind === 'path' ? '#a8987a' : '#6f6d68') : 'rgba(80,95,55,0.5)';
       g.lineWidth = (r.w + (pass ? 0 : 2.5)) * S; g.beginPath(); r.pts.forEach((p, k) => { const [px, py] = P(p); k ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke();
     }
-    g.globalCompositeOperation = 'multiply'; g.drawImage(T.mottle, 0, 0, TEX, TEX); g.globalCompositeOperation = 'source-over';
+    g.globalCompositeOperation = 'multiply'; g.drawImage(T.mottle, 0, 0, TEX, TEX);
+    // muddy bank edge, then cut the channel out of the ground so the stream sits below it
+    g.globalCompositeOperation = 'source-over';
+    for (const wv of f.water) { g.strokeStyle = '#6b6243'; g.lineWidth = (wv.w + 3.8) * S; g.beginPath(); wv.pts.forEach((p, k) => { const [px, py] = P(p); k ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke(); }
+    g.globalCompositeOperation = 'destination-out';
+    for (const wv of f.water) { g.strokeStyle = '#000'; g.lineWidth = (wv.w + 2.2) * S; g.beginPath(); wv.pts.forEach((p, k) => { const [px, py] = P(p); k ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke(); }
+    g.globalCompositeOperation = 'source-over';
     const gtex = tex(cv, false); gtex.anisotropy = 8;
-    const gmat = withDetail(new THREE.MeshLambertMaterial({ map: gtex }), T.detail, 0.32);
+    const gmat = withDetail(new THREE.MeshLambertMaterial({ map: gtex, alphaTest: f.water.length ? 0.5 : 0 }), T.detail, 0.32);
     const ground = new THREE.Mesh(mkGeo(pos, uv, null, idx, nor), gmat); ground.receiveShadow = true; grp.add(ground); disp.push(ground.geometry, gmat, gtex);
     await idle(); if (stopped) return;
+
+    // streams and rivers: earth channel with banks, water surface below ground level
+    const cp = [], ci2 = [], cc = [], wp2 = [], wi2 = [];
+    for (const wv of f.water) {
+      const pts = densify(wv.pts, 3), hw = wv.w / 2, depth = Math.min(1.6, 0.5 + wv.w * 0.12), cb = cp.length / 3, wb2 = wp2.length / 3; let n = 0;
+      for (let k = 0; k < pts.length; k++) {
+        const [x, z] = pts[k], a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L, nz = (b[0] - a[0]) / L;
+        const top = hw + 1.9, bed = hw * 0.8, offs = [top, hw + 0.4, bed, -bed, -hw - 0.4, -top];
+        const gl = Math.min(heightAt(x + nx * top, z + nz * top), heightAt(x - nx * top, z - nz * top), heightAt(x, z)), ys = [null, gl - depth * 0.55, gl - depth, gl - depth, gl - depth * 0.55, null];
+        offs.forEach((o2, m) => { const px = x + nx * o2, pz = z + nz * o2, y = ys[m] == null ? heightAt(px, pz) + 0.03 : ys[m]; cp.push(px, y, pz); if (m === 0 || m === 5) cc.push(0.12, 0.17, 0.045); else if (m === 1 || m === 4) cc.push(0.1, 0.09, 0.04); else cc.push(0.045, 0.04, 0.025); });
+        wp2.push(x + nx * (hw + 0.2), gl - depth * 0.62, z + nz * (hw + 0.2), x - nx * (hw + 0.2), gl - depth * 0.62, z - nz * (hw + 0.2));
+        if (k) { for (let m = 0; m < 5; m++) { const p = cb + (n - 1) * 6 + m, q4 = p + 6; ci2.push(p, q4, p + 1, p + 1, q4, q4 + 1); } const p = wb2 + (n - 1) * 2; wi2.push(p, p + 2, p + 1, p + 1, p + 2, p + 3); }
+        n++;
+        if (hash2(Math.round(x), Math.round(z)) < 0.12) { const sd = hash2(z, x) < 0.5 ? 1 : -1; treesOut.push([x + nx * sd * (top + 0.6), z + nz * sd * (top + 0.6), hash2(x * 3, z), 'bank']); }
+      }
+    }
+    if (ci2.length) { const m = new THREE.Mesh(mkGeo(cp, null, cc, ci2), M.bank); m.receiveShadow = true; grp.add(m); disp.push(m.geometry); const wm = new THREE.Mesh(mkGeo(wp2, null, null, wi2), M.water); grp.add(wm); disp.push(wm.geometry); }
 
     // road surfaces
     const rd = { lane: [[], [], []], major: [[], [], []], track: [[], [], []] };
@@ -463,7 +523,7 @@ export function start(o) {
     await idle(); if (stopped) return;
 
     // hedges (OSM hedges + field boundaries) and stone walls
-    const hp = [], hu = [], hc = [], hi = [], occupied = new Set(), treesOut = [];
+    const hp = [], hu = [], hc = [], hi = [], occupied = new Set();
     const addHedge = (src, id, synthetic) => {
       const pts = densify(src, 2.5), r = rng(id % 2147483647 + 7), baseH = 1.4 + r() * 0.8, wide = 0.8 + r() * 0.35;
       let run = [];
@@ -478,7 +538,9 @@ export function start(o) {
           hu.push(v / 2, 0, v / 2, h / 2, v / 2, h / 2 + wt, v / 2, h + wt * 2);
           const s = 1.05 + hash2(x, z) * 0.35; hc.push(s * 0.8, s * 0.8, s * 0.75, s, s, s * 0.95, s, s, s * 0.95, s * 0.8, s * 0.8, s * 0.75);
           if (k) { const p = base + (k - 1) * 4, n = p + 4; hi.push(p, n, p + 1, p + 1, n, n + 1, p + 1, n + 1, p + 2, p + 2, n + 1, n + 2, p + 2, n + 2, p + 3, p + 3, n + 2, n + 3); }
-          { const tr = hash2(Math.round(x / 2), Math.round(z / 2)); if (tr < 0.045) treesOut.push([x, z, tr * 20, 'hedge']); }
+          { const tr = hash2(Math.round(x / 2), Math.round(z / 2)), grp2 = hash2(Math.round(x / 60), Math.round(z / 60));
+            if (tr < 0.02 + grp2 * 0.06) treesOut.push([x, z, tr * 20, 'hedge']);
+            else if (tr > 0.86) treesOut.push([x + nx * 0.2, z + nz * 0.2, tr, 'bush']); }
         }
         run = [];
       };
@@ -572,29 +634,30 @@ export function start(o) {
         if (pip(tx, tz, a.rings)) treesOut.push([tx, tz, h1, st.wood ? 'wood' : st.scrub ? 'scrub' : 'orchard']);
       }
     }
-    const crowns = [[], [], []], trunks = [], col = new THREE.Color(), mtx = new THREE.Matrix4(), qn = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    const crowns = [[], [], [], [], [], []], trunks = [], col = new THREE.Color(), mtx = new THREE.Matrix4(), qn = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     let count = 0;
     for (const [x, z, r0, kind] of treesOut) {
       if (!inTile(x, z) || count > 4500) continue;
       const r = rng(Math.floor(r0 * 1e9) + 1);
-      let crownR, trunkH, type = r() < 0.5 ? 0 : 1;
-      if (kind === 'scrub') { crownR = 1 + r() * 1.2; trunkH = 0.2; }
+      const pick = r();
+      let crownR, trunkH, type = pick < 0.25 ? 0 : pick < 0.45 ? 1 : pick < 0.72 ? 4 : pick < 0.88 ? 5 : 3;
+      if (kind === 'scrub' || kind === 'bank' || kind === 'bush') { crownR = kind === 'bush' ? 1.1 + r() * 0.9 : 1 + r() * 1.2; trunkH = 0; type = r() < 0.5 ? 0 : 5; }
       else if (kind === 'orchard') { crownR = 1.8 + r() * 0.8; trunkH = 1.3; }
-      else if (kind === 'garden' || (kind === 'hedge' && r() < 0.5)) { crownR = 2 + r() * 2; trunkH = 2 + r() * 1.5; if (r() < 0.25) type = 2; }
+      else if (kind === 'garden' || (kind === 'hedge' && r() < 0.55)) { crownR = 2 + r() * 2.2; trunkH = 1 + r() * 1.5; if (kind === 'garden' && r() < 0.25) type = 2; }
       else if (kind === 'wood' && r() < 0.3) { crownR = 1.5 + r() * 1.5; trunkH = 0.3; }   // undergrowth
-      else { crownR = 3.2 + r() * 3.5; trunkH = 1.4 + r() * 1.8; if (kind === 'wood' && r() < 0.15) type = 2; }
-      if (!clear(x, z, type === 2 ? 1.5 : crownR * 0.55 + 0.5)) continue;
+      else { crownR = 3 + r() * 4; trunkH = 1.2 + r() * 1.8; if (kind === 'wood' && r() < 0.15) type = 2; if (type === 4) { crownR *= 1.35; trunkH *= 0.8; } }
+      if (!clear(x, z, kind === 'bush' ? 0.3 : type === 2 ? 1.5 : crownR * 0.55 + 0.5)) continue;
       if (kind !== 'wood' && kind !== 'scrub' && inBuilding(x, z)) continue;
-      const y = heightAt(x, z); count++;
-      const hue = 0.2 + r() * 0.1, light = kind === 'scrub' ? 0.28 : 0.2 + r() * 0.12;
+      const y = heightAt(x, z) + (kind === 'bush' ? 1.3 : 0); count++;
+      const hue = 0.2 + r() * 0.1, light = kind === 'scrub' || kind === 'bush' ? 0.15 + r() * 0.06 : 0.16 + r() * 0.13;
       col.setHSL(type === 2 ? 0.33 + r() * 0.05 : hue, 0.35 + r() * 0.25, type === 2 ? 0.14 + r() * 0.05 : light);
       qn.setFromAxisAngle(up, r() * 6.28);
       if (type === 2) { const H = 9 + r() * 9; ps.set(x, y + trunkH * 0.6, z); sc.set(crownR * 0.9, H, crownR * 0.9); }
-      else { ps.set(x, y + trunkH + crownR * 0.78, z); sc.set(crownR * (0.9 + r() * 0.25), crownR * (0.85 + r() * 0.3), crownR * (0.9 + r() * 0.25)); }
+      else { ps.set(x, y + trunkH + crownR * (type === 3 ? 1.2 : type === 4 ? 0.45 : 0.75), z); sc.set(crownR * (0.9 + r() * 0.25), crownR * (0.85 + r() * 0.3), crownR * (0.9 + r() * 0.25)); }
       mtx.compose(ps, qn, sc); crowns[type].push(mtx.clone(), col.clone());
       if (trunkH > 0.3) { ps.set(x, y - 0.2, z); const tw = type === 2 ? crownR * 0.5 : crownR * 0.42; sc.set(tw, trunkH + (type === 2 ? 1 : crownR * 0.6), tw); mtx.compose(ps, qn, sc); trunks.push(mtx.clone()); }
     }
-    const geos = [G.crownA, G.crownB, G.conifer];
+    const geos = [G.crownA, G.crownB, G.conifer, G.crownOval, G.crownSpread, G.crownMulti];
     crowns.forEach((arr, t) => {
       if (!arr.length) return; const n = arr.length / 2, im = new THREE.InstancedMesh(geos[t], M.crown, n);
       for (let k = 0; k < n; k++) { im.setMatrixAt(k, arr[k * 2]); im.setColorAt(k, arr[k * 2 + 1]); }
@@ -634,7 +697,7 @@ export function start(o) {
   const streamTimer = setInterval(stream, 250); stream();
 
   // ----- camera follows the rider -----
-  let last = performance.now(), look = null, eyeY = null, raf = 0;
+  let last = performance.now(), look = null, eyeY = null, raf = 0; const lane = [0, 0];
   const smoothXZ = d => { let sx = 0, sz = 0; for (const k of [-10, -5, 0, 5, 10]) { const [x, z] = posXZ(d + k); sx += x; sz += z; } return [sx / 5, sz / 5]; };
   function frame(now) {
     raf = requestAnimationFrame(frame);
@@ -643,7 +706,11 @@ export function start(o) {
     if (renderer.domElement.width !== Math.round(w * renderer.getPixelRatio()) || renderer.domElement.height !== Math.round(h * renderer.getPixelRatio())) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
     camD += o.getMps() * dt; camD += (o.getD() - camD) * Math.min(1, dt * 0.8); camD = Math.max(0, Math.min(total, camD));
     const eye = o.getEye(), back = eye > 3 ? eye * 1.3 : 0;
-    const [cx, cz] = smoothXZ(camD - back), [tx, tz] = smoothXZ(camD + (eye > 3 ? 25 + eye : 30));
+    let [cx, cz] = smoothXZ(camD - back), [tx, tz] = smoothXZ(camD + (eye > 3 ? 25 + eye : 30));
+    { const [ax, az] = smoothXZ(camD - 6), [bx, bz] = smoothXZ(camD + 6), L = Math.hypot(bx - ax, bz - az) || 1, [rx, rz] = smoothXZ(camD);
+      const [ox, oz] = laneOffset(rx, rz, (bx - ax) / L, (bz - az) / L);
+      lane[0] += (ox - lane[0]) * Math.min(1, dt * 1.2); lane[1] += (oz - lane[1]) * Math.min(1, dt * 1.2);
+      cx += lane[0]; cz += lane[1]; tx += lane[0]; tz += lane[1]; }
     const gy = heightAt(cx, cz), want = gy + eye;
     eyeY = eyeY == null ? want : eyeY + (want - eyeY) * Math.min(1, dt * 4);
     const ty = eye > 3 ? heightAt(tx, tz) + 1 : heightAt(tx, tz) + eye * 0.85;

@@ -100,7 +100,7 @@ body.immersive .hud .b{font-size:52px}
 </head>
 <body>
 <header>
-  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v23</span></h1>
+  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v24</span></h1>
   <button class="primary" id="btnBike">Connect bike</button>
   <button id="btnHr">Connect HR strap</button>
   <button id="btnScenery">Scenery</button>
@@ -843,6 +843,7 @@ function scSrcUi() {
   const c3 = $('scSrc').value === 'c3d', g3 = $('scSrc').value === 'g3d', t3 = $('scSrc').value === 't3d', sv = $('scSrc').value === 'sv', f = $('scSrc').value === 'file' || sv || t3 || g3 || c3;
   $('svRow').hidden = !sv; $('t3Row').hidden = !t3; $('g3Row').hidden = !g3; $('c3Row').hidden = !c3;
   ['scSpeed', 'scSync', 'scSound'].forEach(k => { $(k).parentElement.hidden = sv || t3 || g3 || c3; });
+  $('scCredit').hidden = sv || t3 || g3 || c3;
   $('scUrl').hidden = f;
   $('scUrl').placeholder = $('scSrc').value === 'yt' ? 'Paste a YouTube link' : 'Paste a direct video link (.webm / .mp4)';
 }
