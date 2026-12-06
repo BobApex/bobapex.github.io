@@ -203,7 +203,7 @@ export function start(o) {
         gl_FragColor = vec4(c, 1.0); }`
   }));
   sky.renderOrder = -1; scene.add(sky);
-  scene.add(new THREE.HemisphereLight(0xcfe0f5, 0x5d6b3c, 1.15));
+  const hemi = new THREE.HemisphereLight(0xcfe0f5, 0x5d6b3c, 1.15); scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff0dc, 2.3); scene.add(sun); scene.add(sun.target);
   if (renderer.shadowMap.enabled) {
     sun.castShadow = true; const S = q === 'high' ? 2048 : 1536; sun.shadow.mapSize.set(S, S);
@@ -213,13 +213,37 @@ export function start(o) {
   const T = makeTextures();
   const clouds = new THREE.Group(); scene.add(clouds);
   { const r = rng(3), m = new THREE.SpriteMaterial({ map: T.cloud, fog: false, transparent: true, depthWrite: false, opacity: 0.9 });
-    for (let i = 0; i < 28; i++) { const s = new THREE.Sprite(m), a = r() * Math.PI * 2, d = 900 + r() * 2600; s.position.set(Math.cos(a) * d, 420 + r() * 600, Math.sin(a) * d); const w = 500 + r() * 900; s.scale.set(w, w * 0.45, 1); clouds.add(s); } }
+    for (let i = 0; i < 70; i++) { const s = new THREE.Sprite(m), a = r() * Math.PI * 2, d = 600 + r() * 2900; s.position.set(Math.cos(a) * d, 380 + r() * 600, Math.sin(a) * d); const w = 500 + r() * 1000; s.scale.set(w, w * 0.45, 1); clouds.add(s); } }
+  // rain: streaks falling in a box around the camera
+  const RAIN_N = 2600, rainPos = new Float32Array(RAIN_N * 6), rainGeo = new THREE.BufferGeometry();
+  { const r = rng(17); for (let i = 0; i < RAIN_N; i++) { const x = (r() - 0.5) * 70, y = r() * 30, z = (r() - 0.5) * 70; rainPos.set([x, y, z, x + 0.05, y + 0.55, z], i * 6); } }
+  rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+  const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: 0xb8c2cc, transparent: true, opacity: 0.45, fog: false })); rain.frustumCulled = false; rain.visible = false; scene.add(rain);
+  const WX = {
+    sunny:   { zn: '#4f86c9', hz: '#dce6ee', fog: [110, 900], sun: 2.3, sunCol: '#fff0dc', el: 52, az: 200, hemi: 1.15, sky: '#cfe0f5', clouds: 22, cCol: '#ffffff', cOp: 0.9, exp: 1.05, rain: false, wet: 1, shadow: true },
+    cloudy:  { zn: '#8995a2', hz: '#c8ccd0', fog: [80, 780], sun: 0.45, sunCol: '#e8eaee', el: 55, az: 200, hemi: 1.6, sky: '#d6dbe0', clouds: 60, cCol: '#d9dce0', cOp: 0.95, exp: 1.0, rain: false, wet: 1, shadow: false },
+    rain:    { zn: '#69737d', hz: '#a7aeb5', fog: [30, 420], sun: 0.25, sunCol: '#d8dde2', el: 55, az: 200, hemi: 1.35, sky: '#b9c0c7', clouds: 70, cCol: '#8f969d', cOp: 0.97, exp: 0.95, rain: true, wet: 0.62, shadow: false },
+    mist:    { zn: '#b4bec7', hz: '#dfe3e6', fog: [6, 190], sun: 0.8, sunCol: '#fff6e8', el: 25, az: 120, hemi: 1.4, sky: '#e3e7ea', clouds: 8, cCol: '#ffffff', cOp: 0.6, exp: 1.05, rain: false, wet: 0.85, shadow: false },
+    evening: { zn: '#3d5c96', hz: '#f0bf8e', fog: [140, 950], sun: 2.1, sunCol: '#ffb36b', el: 82, az: 262, hemi: 0.75, sky: '#f2c9a4', clouds: 20, cCol: '#ffd2b0', cOp: 0.85, exp: 1.0, rain: false, wet: 1, shadow: true },
+  };
+  let wx = WX.sunny;
+  function setWeather(name) {
+    wx = WX[name] || WX.sunny;
+    ZENITH.set(wx.zn); HORIZON.set(wx.hz); scene.fog.color.set(wx.hz); scene.fog.near = wx.fog[0]; scene.fog.far = wx.fog[1];
+    sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(wx.el), THREE.MathUtils.degToRad(wx.az)).normalize();
+    sun.intensity = wx.sun; sun.color.set(wx.sunCol); sun.castShadow = renderer.shadowMap.enabled && wx.shadow;
+    hemi.intensity = wx.hemi; hemi.color.set(wx.sky); renderer.toneMappingExposure = wx.exp;
+    clouds.children.forEach((c, i) => { c.visible = i < wx.clouds; c.material.color.set(wx.cCol); c.material.opacity = wx.cOp; });
+    { const cm = clouds.children[0].material, fogged = wx.rain || name === 'mist'; if (cm.fog !== fogged) { cm.fog = fogged; cm.needsUpdate = true; } }
+    rain.visible = wx.rain;
+    for (const k of ['lane', 'major', 'track']) M[k].color.setScalar(wx.wet);
+  }
   // shared materials
   const M = {
     lane: new THREE.MeshLambertMaterial({ map: T.lane, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
     major: new THREE.MeshLambertMaterial({ map: T.major, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }),
     track: new THREE.MeshLambertMaterial({ map: T.track, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
-    hedge: new THREE.MeshLambertMaterial({ map: T.hedge, vertexColors: true }),
+    hedge: new THREE.MeshLambertMaterial({ map: T.hedge, vertexColors: true, side: THREE.DoubleSide }),
     wall: new THREE.MeshLambertMaterial({ map: T.wall }),
     house: new THREE.MeshLambertMaterial({ map: T.house, vertexColors: true }),
     plain: new THREE.MeshLambertMaterial({ map: T.plain, vertexColors: true }),
@@ -526,14 +550,15 @@ export function start(o) {
     const hp = [], hu = [], hc = [], hi = [], occupied = new Set();
     const addHedge = (src, id, synthetic) => {
       const pts = densify(src, 2.5), r = rng(id % 2147483647 + 7), baseH = 1.4 + r() * 0.8, wide = 0.8 + r() * 0.35;
-      let run = [];
-      const flush = () => {
+      let run = [], taperStart = true;
+      const flush = (taperEnd) => {
         if (run.length < 2) { run = []; return; }
-        const base = hp.length / 3; let v = 0;
+        const base = hp.length / 3, last = run.length - 1; let v = 0;
         for (let k = 0; k < run.length; k++) {
-          const [x, z] = run[k], a = run[Math.max(0, k - 1)], b = run[Math.min(run.length - 1, k + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L, nz = (b[0] - a[0]) / L;
+          const [x, z] = run[k], a = run[Math.max(0, k - 1)], b = run[Math.min(last, k + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L, nz = (b[0] - a[0]) / L;
           if (k) v += Math.hypot(x - run[k - 1][0], z - run[k - 1][1]);
-          const y = heightAt(x, z), h = baseH + (hash2(x * 3, z * 3) - 0.5) * 0.5 + Math.sin(v * 0.9 + id) * 0.18, wb = wide + hash2(z * 5, x * 5) * 0.3, wt = wb * 0.65;
+          const end = (k === 0 && taperStart) || (k === last && taperEnd), shrink = end ? 0.55 : 1;
+          const y = heightAt(x, z), h = (baseH + (hash2(x * 3, z * 3) - 0.5) * 0.5 + Math.sin(v * 0.9 + id) * 0.18) * (end ? 0.7 : 1), wb = (wide + hash2(z * 5, x * 5) * 0.3) * shrink, wt = wb * 0.65;
           hp.push(x + nx * wb, y - 0.2, z + nz * wb, x + nx * wt, y + h, z + nz * wt, x - nx * wt, y + h, z - nz * wt, x - nx * wb, y - 0.2, z - nz * wb);
           hu.push(v / 2, 0, v / 2, h / 2, v / 2, h / 2 + wt, v / 2, h + wt * 2);
           const s = 1.05 + hash2(x, z) * 0.35; hc.push(s * 0.8, s * 0.8, s * 0.75, s, s, s * 0.95, s, s, s * 0.95, s * 0.8, s * 0.8, s * 0.75);
@@ -542,13 +567,23 @@ export function start(o) {
             if (tr < 0.02 + grp2 * 0.06) treesOut.push([x, z, tr * 20, 'hedge']);
             else if (tr > 0.86) treesOut.push([x + nx * 0.2, z + nz * 0.2, tr, 'bush']); }
         }
+        // end caps, so a hedge never shows its hollow inside
+        const f0 = base, fl = base + last * 4; hi.push(f0, f0 + 1, f0 + 2, f0, f0 + 2, f0 + 3, fl, fl + 2, fl + 1, fl, fl + 3, fl + 2);
         run = [];
       };
-      for (const [x, z] of pts) {
-        const ok = inTile(x, z) && clear(x, z, 1.3) && !occupied.has(Math.round(x / 2) * 100003 + Math.round(z / 2));
-        if (ok) { occupied.add(Math.round(x / 2) * 100003 + Math.round(z / 2)); run.push([x, z]); } else flush();
+      const key = (x, z) => Math.round(x / 2) * 100003 + Math.round(z / 2);
+      for (let k = 0; k < pts.length; k++) {
+        const [x, z] = pts[k], inT = inTile(x, z), ok = clear(x, z, 1.3) && !occupied.has(key(x, z));
+        if (inT && ok) {
+          if (!run.length) {   // entering this tile mid-hedge: start from the point outside so neighbouring tiles join up
+            const pr = pts[k - 1]; taperStart = true;
+            if (pr && !inTile(pr[0], pr[1]) && clear(pr[0], pr[1], 1.3)) { run.push(pr); taperStart = false; }
+          }
+          occupied.add(key(x, z)); run.push([x, z]);
+        } else if (run.length && !inT && clear(x, z, 1.3)) { run.push([x, z]); flush(false); }   // leaving the tile: overlap, no taper
+        else flush(true);
       }
-      flush();
+      flush(true);
     };
     for (const h of f.hedges) addHedge(h.pts, h.id, h.synthetic);
     for (const a of f.areas) if (a.st.hedge) for (const ring of a.rings) addHedge(ring, a.id, false);
@@ -697,39 +732,95 @@ export function start(o) {
   const streamTimer = setInterval(stream, 250); stream();
 
   // ----- other riders (ghosts and computer riders): simple low-poly cyclists -----
-  const RM = { skin: new THREE.MeshLambertMaterial({ color: 0xd9a77f }), black: new THREE.MeshLambertMaterial({ color: 0x1d1d1f }), tyre: new THREE.MeshLambertMaterial({ color: 0x222222 }), metal: new THREE.MeshLambertMaterial({ color: 0x9a9da2 }) };
-  const RG = { tube: new THREE.CylinderGeometry(1, 1, 1, 6), limb: new THREE.CylinderGeometry(1, 0.8, 1, 6), wheel: new THREE.TorusGeometry(0.34, 0.022, 6, 28), head: new THREE.SphereGeometry(0.11, 10, 8), helmet: new THREE.SphereGeometry(0.135, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), torso: new THREE.BoxGeometry(0.34, 0.2, 0.6) };
-  const Y = new THREE.Vector3(0, 1, 0), tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
+  const RM = { skin: new THREE.MeshLambertMaterial({ color: 0xd9a77f }), black: new THREE.MeshLambertMaterial({ color: 0x1d1d1f }), tyre: new THREE.MeshLambertMaterial({ color: 0x1a1a1a }),
+    metal: new THREE.MeshPhongMaterial({ color: 0xb8bcc2, shininess: 80 }), shoe: new THREE.MeshLambertMaterial({ color: 0xf2f2f2 }), glass: new THREE.MeshPhongMaterial({ color: 0x111111, shininess: 120 }) };
+  const RG = { tube: new THREE.CylinderGeometry(1, 1, 1, 10), limb: new THREE.CylinderGeometry(1, 0.82, 1, 14), joint: new THREE.SphereGeometry(1, 12, 8),
+    tyre: new THREE.TorusGeometry(0.335, 0.016, 8, 40), rim: new THREE.TorusGeometry(0.31, 0.01, 6, 40), spoke: new THREE.CylinderGeometry(0.0025, 0.0025, 0.6, 3),
+    head: new THREE.SphereGeometry(0.105, 18, 14), helmet: new THREE.SphereGeometry(0.13, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), torso: new THREE.CapsuleGeometry(0.14, 0.38, 6, 14),
+    saddle: new THREE.CapsuleGeometry(0.045, 0.16, 4, 8), shoe: new THREE.CapsuleGeometry(0.04, 0.14, 4, 8), glasses: new THREE.TorusGeometry(0.075, 0.016, 6, 16, Math.PI) };
+  const Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), tmpA = new THREE.Vector3();
   function limb(mesh, a, b, r) { tmpA.subVectors(b, a); const L = tmpA.length(); mesh.position.copy(a).addScaledVector(tmpA, 0.5); mesh.quaternion.setFromUnitVectors(Y, tmpA.normalize()); mesh.scale.set(r, L, r); }
   function makeRider(col, ghost) {
-    const g = new THREE.Group(), jersey = new THREE.MeshLambertMaterial({ color: col, transparent: ghost, opacity: ghost ? 0.75 : 1 }), frameM = new THREE.MeshLambertMaterial({ color: new THREE.Color(col).multiplyScalar(0.7) });
+    const g = new THREE.Group(), op = ghost ? { transparent: true, opacity: 0.7 } : {};
+    const jersey = new THREE.MeshLambertMaterial({ color: col, ...op }), frameM = new THREE.MeshPhongMaterial({ color: new THREE.Color(col).multiplyScalar(0.75), shininess: 60, ...op });
     const add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; g.add(m); return m; };
     const V = (x, y, z) => new THREE.Vector3(x, y, z);
-    const wr = add(RG.wheel, RM.tyre), wf = add(RG.wheel, RM.tyre); wr.position.set(0, 0.34, -0.5); wf.position.set(0, 0.34, 0.5); wr.rotation.y = wf.rotation.y = Math.PI / 2;
-    const P = { hubR: V(0, 0.34, -0.5), hubF: V(0, 0.34, 0.5), bb: V(0, 0.3, -0.05), seat: V(0, 0.86, -0.22), head: V(0, 0.84, 0.36), headLo: V(0, 0.7, 0.4), bar: V(0, 0.92, 0.44) };
-    for (const [a, b] of [['hubR', 'bb'], ['hubR', 'seat'], ['bb', 'seat'], ['seat', 'head'], ['bb', 'headLo'], ['headLo', 'hubF'], ['head', 'bar']]) limb(add(RG.tube, frameM), P[a], P[b], 0.022);
-    limb(add(RG.tube, RM.black), V(-0.21, 0.92, 0.44), V(0.21, 0.92, 0.44), 0.016);
-    const hip = V(0, 0.95, -0.2), sh = V(0, 1.33, 0.24);
-    const torso = add(RG.torso, jersey); torso.position.copy(hip).lerp(sh, 0.5); torso.lookAt(tmpB.copy(sh).add(g.position)); torso.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), tmpA.subVectors(sh, hip).normalize()); torso.scale.set(1, 1, hip.distanceTo(sh) / 0.6 * 1.15);
-    const head = add(RG.head, RM.skin); head.position.set(0, 1.47, 0.36); const hel = add(RG.helmet, jersey); hel.position.set(0, 1.49, 0.35);
-    for (const sx of [-1, 1]) { const s0 = V(sx * 0.17, 1.3, 0.22), el = V(sx * 0.2, 1.1, 0.36), hd = V(sx * 0.19, 0.93, 0.44); limb(add(RG.limb, jersey), s0, el, 0.045); limb(add(RG.limb, RM.skin), el, hd, 0.038); }
-    const legs = [-1, 1].map(sx => ({ sx, thigh: add(RG.limb, RM.black), shin: add(RG.limb, RM.skin), crank: add(RG.tube, RM.metal) }));
-    g.userData = { wr, wf, legs, hip, bb: P.bb };
+    const wheels = [];
+    for (const z of [-0.5, 0.5]) {
+      const w = new THREE.Group(); w.position.set(0, 0.34, z); w.rotation.y = Math.PI / 2; g.add(w); wheels.push(w);
+      const t = new THREE.Mesh(RG.tyre, RM.tyre), r = new THREE.Mesh(RG.rim, RM.metal); t.castShadow = true; w.add(t, r);
+      for (let k = 0; k < 12; k++) { const sp = new THREE.Mesh(RG.spoke, RM.metal); sp.rotation.z = k * Math.PI / 6; w.add(sp); }
+    }
+    const P = { hubR: V(0, 0.34, -0.5), hubF: V(0, 0.34, 0.5), bb: V(0, 0.3, -0.05), seat: V(0, 0.84, -0.2), head: V(0, 0.82, 0.36), headLo: V(0, 0.68, 0.4), stem: V(0, 0.9, 0.42) };
+    for (const [a, b, r] of [['hubR', 'bb', 0.014], ['hubR', 'seat', 0.012], ['bb', 'seat', 0.02], ['seat', 'head', 0.019], ['bb', 'headLo', 0.025], ['headLo', 'hubF', 0.015], ['head', 'stem', 0.017]]) limb(add(RG.tube, frameM), P[a], P[b], r);
+    limb(add(RG.tube, RM.black), V(-0.2, 0.9, 0.46), V(0.2, 0.9, 0.46), 0.014);
+    for (const sx of [-1, 1]) limb(add(RG.tube, RM.black), V(sx * 0.2, 0.9, 0.46), V(sx * 0.2, 0.78, 0.5), 0.013);   // drops
+    const sad = add(RG.saddle, RM.black); sad.position.set(0, 0.9, -0.2); sad.rotation.x = Math.PI / 2; sad.scale.set(1.3, 1, 0.6);
+    // rider: leaning torso, head and helmet, arms to the hoods
+    const hip = V(0, 0.95, -0.18), sh = V(0, 1.3, 0.24);
+    const torso = add(RG.torso, jersey); torso.position.copy(hip).lerp(sh, 0.5); torso.quaternion.setFromUnitVectors(Y, tmpA.subVectors(sh, hip).normalize()); torso.scale.set(1.25, 1, 0.85);
+    const head = add(RG.head, RM.skin); head.position.set(0, 1.43, 0.36);
+    const hel = add(RG.helmet, jersey); hel.position.set(0, 1.45, 0.34); hel.rotation.x = 0.35; hel.scale.set(1, 1, 1.25);
+    const gl = add(RG.glasses, RM.glass); gl.position.set(0, 1.44, 0.455); gl.rotation.set(0, 0, Math.PI); gl.scale.set(1.1, 0.5, 1);
+    for (const sx of [-1, 1]) {
+      const s0 = V(sx * 0.17, 1.28, 0.22), el = V(sx * 0.21, 1.08, 0.34), hd = V(sx * 0.2, 0.92, 0.45);
+      limb(add(RG.limb, jersey), s0, el, 0.05); limb(add(RG.limb, RM.skin), el, hd, 0.036);
+      for (const [p, r] of [[s0, 0.055], [el, 0.04], [hd, 0.04]]) { const j = add(RG.joint, p === s0 ? jersey : RM.skin); j.position.copy(p); j.scale.setScalar(r); }
+    }
+    const legs = [-1, 1].map(sx => { const L = { sx, thigh: add(RG.limb, RM.black), shin: add(RG.limb, RM.skin), crank: add(RG.tube, RM.metal), knee: add(RG.joint, RM.skin), shoe: add(RG.shoe, RM.shoe), hipJ: add(RG.joint, RM.black) }; L.knee.scale.setScalar(0.05); L.hipJ.scale.setScalar(0.075); return L; });
+    g.userData = { wheels, legs, hip, bb: P.bb };
     return g;
   }
+  const _f = new THREE.Vector3(), _h = new THREE.Vector3(), _k = new THREE.Vector3(), _d = new THREE.Vector3(), _n = new THREE.Vector3(), _c = new THREE.Vector3();
   function poseRider(g, d) {
     const u = g.userData, wheelA = -d / 0.34, crankA = d / (2.13 * 2.6) * Math.PI * 2;
-    u.wr.rotation.x = u.wf.rotation.x = 0; u.wr.rotation.z = u.wf.rotation.z = wheelA;
+    for (const w of u.wheels) w.rotation.x = wheelA;
     for (const L of u.legs) {
-      const a = crankA + (L.sx > 0 ? 0 : Math.PI), foot = new THREE.Vector3(L.sx * 0.11, u.bb.y + Math.sin(a) * 0.17, u.bb.z + Math.cos(a) * 0.17), hip = new THREE.Vector3(L.sx * 0.1, u.hip.y, u.hip.z);
-      const dd = hip.distanceTo(foot), l = 0.46, mid = hip.clone().lerp(foot, 0.5), h = Math.sqrt(Math.max(0, l * l - dd * dd / 4));
-      const dir = new THREE.Vector3().subVectors(foot, hip).normalize(), fwd = new THREE.Vector3(0, -dir.z, dir.y).normalize();   // knee bends forward
-      if (fwd.z < 0) fwd.negate();
-      const knee = mid.addScaledVector(fwd, h);
-      limb(L.thigh, hip, knee, 0.06); limb(L.shin, knee, foot, 0.045); limb(L.crank, new THREE.Vector3(L.sx * 0.08, u.bb.y, u.bb.z), foot, 0.012);
+      const a = crankA + (L.sx > 0 ? 0 : Math.PI);
+      _f.set(L.sx * 0.11, u.bb.y + Math.sin(a) * 0.17, u.bb.z + Math.cos(a) * 0.17); _h.set(L.sx * 0.1, u.hip.y, u.hip.z);
+      const dd = _h.distanceTo(_f), l = 0.45, hgt = Math.sqrt(Math.max(0, l * l - dd * dd / 4));
+      _d.subVectors(_f, _h).normalize(); _n.set(0, -_d.z, _d.y).normalize(); if (_n.z < 0) _n.negate();
+      _k.copy(_h).lerp(_f, 0.5).addScaledVector(_n, hgt);
+      limb(L.thigh, _h, _k, 0.068); limb(L.shin, _k, _f, 0.045); L.knee.position.copy(_k); L.hipJ.position.copy(_h);
+      limb(L.crank, _c.set(L.sx * 0.08, u.bb.y, u.bb.z), _f, 0.012);
+      L.shoe.position.set(_f.x, _f.y + 0.02, _f.z + 0.03); L.shoe.rotation.set(Math.PI / 2 - 0.15, 0, 0);
     }
   }
   const riderObjs = new Map();
+  // ----- grass tufts on the verges near you (rebuilt as you move) -----
+  const tuftGeo = (() => {
+    const pos = [], col = [];
+    for (let b = 0; b < 14; b++) {
+      const a = b / 14 * Math.PI * 2 + hash2(b, 3) * 0.8, r0 = 0.03 + hash2(b, 9) * 0.12, h = 0.3 + hash2(b, 5) * 0.35, lean = 0.06 + hash2(b, 7) * 0.16, w = 0.022;
+      const bx = Math.cos(a) * r0, bz = Math.sin(a) * r0, tx = bx + Math.cos(a) * lean, tz = bz + Math.sin(a) * lean, px = -Math.sin(a) * w, pz = Math.cos(a) * w;
+      // both windings, so either side is lit like the ground
+      pos.push(bx - px, 0, bz - pz, bx + px, 0, bz + pz, tx, h, tz, bx + px, 0, bz + pz, bx - px, 0, bz - pz, tx, h, tz);
+      for (let k = 0; k < 2; k++) col.push(0.5, 0.58, 0.36, 0.5, 0.58, 0.36, 1.0, 1.02, 0.85);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+    const n = g.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);   // lit like the ground
+    return g;
+  })();
+  const GRASS_MAX = q === 'fast' ? 3500 : 9000, grass = new THREE.InstancedMesh(tuftGeo, new THREE.MeshLambertMaterial({ vertexColors: true }), GRASS_MAX);
+  grass.frustumCulled = false; grass.count = 0; scene.add(grass);
+  let grassAt = null;
+  function vergeDist(x, z) {   // distance from the nearest road edge (Infinity if no road nearby)
+    const arr = laneGrid.get(Math.floor(x / LC) * 100003 + Math.floor(z / LC)); if (!arr) return Infinity;
+    let best = Infinity; for (const sg of arr) { const d = segDist(x, z, sg[0], sg[1], sg[2], sg[3]) - sg[4] / 2; if (d < best) best = d; } return best;
+  }
+  function updateGrass(cx, cz) {
+    if (grassAt && Math.hypot(cx - grassAt[0], cz - grassAt[1]) < 8) return;
+    grassAt = [cx, cz];
+    const R = 45, sp = 0.6, m = new THREE.Matrix4(), qq = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), c = new THREE.Color(); let n = 0;
+    for (let gx = Math.floor((cx - R) / sp); gx <= (cx + R) / sp && n < GRASS_MAX; gx++) for (let gz = Math.floor((cz - R) / sp); gz <= (cz + R) / sp && n < GRASS_MAX; gz++) {
+      const h1 = hash2(gx, gz), x = (gx + h1) * sp, z = (gz + hash2(gz, gx)) * sp; if (Math.hypot(x - cx, z - cz) > R) continue;
+      const vd = vergeDist(x, z); if (!(vd > 0.35 && vd < 4.5) || h1 < 0.15) continue;
+      const k = 0.5 + h1 * 0.6; ps.set(x, heightAt(x, z) - 0.03, z); qq.setFromAxisAngle(Y, h1 * 40); sc.set(k, k * (0.7 + hash2(gx * 3, gz) * 0.8), k);
+      grass.setMatrixAt(n, m.compose(ps, qq, sc)); c.setHSL(0.19 + h1 * 0.07, 0.42, 0.3 + hash2(gz * 5, gx) * 0.1); grass.setColorAt(n, c); n++;
+    }
+    grass.count = n; grass.instanceMatrix.needsUpdate = true; if (grass.instanceColor) grass.instanceColor.needsUpdate = true;
+  }
+
   function updateRiders(dt, camX, camZ) {
     const list = o.getRivals ? o.getRivals() : [];
     const seen = new Set();
@@ -769,20 +860,26 @@ export function start(o) {
     look = look ? look.lerp(target, Math.min(1, dt * 3)) : target;
     camera.position.set(cx, eyeY, cz); camera.lookAt(look);
     sky.position.copy(camera.position); clouds.position.set(cx, 0, cz);
-    clouds.children.forEach((s, k) => { s.position.x += dt * (3 + (k % 3)); if (s.position.x > 3500) s.position.x -= 7000; });
+    clouds.children.forEach((s, k) => { s.position.x += dt * (3 + (k % 3)) * (wx.rain ? 2 : 1); if (s.position.x > 3500) s.position.x -= 7000; });
+    if (rain.visible) { rain.position.set(cx, eyeY - 8, cz); const p = rainGeo.attributes.position.array, fall = dt * 11;
+      for (let i = 0; i < p.length; i += 6) { p[i + 1] -= fall; p[i + 4] -= fall; p[i] -= fall * 0.08; p[i + 3] -= fall * 0.08; if (p[i + 1] < 0) { p[i + 1] += 30; p[i + 4] += 30; p[i] += 2.4; p[i + 3] += 2.4; } }
+      rainGeo.attributes.position.needsUpdate = true; }
+    updateGrass(cx, cz);
     const fwd = new THREE.Vector3(tx - cx, 0, tz - cz).normalize();
     sun.target.position.set(cx + fwd.x * 50, gy, cz + fwd.z * 50); sun.position.copy(sun.target.position).addScaledVector(sunDir, 400);
     updateRiders(dt, cx, cz);
     renderer.render(scene, camera);
   }
+  setWeather(o.weather || 'sunny');
   raf = requestAnimationFrame(frame);
 
   return {
+    setWeather,
     stop() {
       stopped = true; cancelAnimationFrame(raf); clearInterval(streamTimer);
       for (const k of [...tiles.keys()]) dropTile(k);
       for (const m of riderObjs.values()) { scene.remove(m); m.traverse(c => { if (c.material && c.material !== RM.skin) c.material.dispose && c.material.dispose(); }); }
-      Object.values(RM).forEach(m => m.dispose()); Object.values(RG).forEach(g => g.dispose());
+      Object.values(RM).forEach(m => m.dispose()); Object.values(RG).forEach(g => g.dispose()); grass.geometry.dispose(); grass.material.dispose(); rainGeo.dispose(); rain.material.dispose();
       Object.values(M).forEach(m => m.dispose()); Object.values(T).forEach(t => t.dispose && t.dispose()); Object.values(G).forEach(g => g.dispose());
       renderer.dispose(); try { renderer.forceContextLoss(); } catch (e) {} renderer.domElement.remove();
     },

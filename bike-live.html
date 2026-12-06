@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <title>Bike Live</title>
 <style>
 :root{--bg:#0f1115;--panel:#181b22;--line:#2a2f3a;--text:#e8eaf0;--muted:#8a93a6;--power:#ff8a3d;--cad:#3db8ff;--hr:#ff4d6d;--ok:#3ddc84;--warn:#ffc53d}
@@ -92,6 +92,7 @@ input[type=text]{width:100%;background:var(--bg);color:var(--text);border:1px so
 #scInfo{font-size:12px;color:var(--muted);margin-top:4px}
 body.immersive header,body.immersive .bar,body.immersive .banner,body.immersive main>:not(#scenery),body.immersive .scctl,body.immersive #scInfo{display:none!important}
 body.immersive main{padding:0;max-width:none}
+@supports (-webkit-touch-callout:none){select,input,textarea{font-size:16px!important}}   /* stops iPad zooming in when a control is tapped */
 body.immersive .stage{position:fixed;inset:0;border-radius:0;border:0;aspect-ratio:auto;z-index:50}
 body.immersive .hud .b{font-size:52px}
 @media (max-width:420px){.hud .b{font-size:24px}.hud{padding:6px 8px}}
@@ -100,7 +101,7 @@ body.immersive .hud .b{font-size:52px}
 </head>
 <body>
 <header>
-  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v25</span></h1>
+  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v26</span></h1>
   <button class="primary" id="btnBike">Connect bike</button>
   <button id="btnHr">Connect HR strap</button>
   <button id="btnScenery">Scenery</button>
@@ -177,6 +178,7 @@ body.immersive .hud .b{font-size:52px}
     </div>
     <div class="svrow" id="c3Row" hidden>
       <label>Camera <select id="c3View"><option value="1.5" selected>Eye level</option><option value="4">Low</option><option value="12">Medium</option><option value="30">Drone</option></select></label>
+      <label>Weather <select id="c3Wx"><option value="sunny" selected>Sunny</option><option value="cloudy">Cloudy</option><option value="rain">Rain</option><option value="mist">Misty morning</option><option value="evening">Evening sun</option></select></label>
       <label>Quality <select id="c3Q"><option value="fast">Fast (no shadows)</option><option value="normal" selected>Normal</option><option value="high">High</option></select></label>
     </div>
     <div class="svrow" id="g3Row" hidden>
@@ -853,7 +855,7 @@ render(); drawChart();
 // ---------- scenery (speed-synced video) ----------
 const vid = $('vid');
 let scKind = null, ytPlayer = null, ytRates = [1], ytReady = false, ytRate = 1, ytPlaying = false, scSmooth = 0, ytApi = null;
-const SCKEYS = ['scSrc', 'scUrl', 'scSpeed', 'scSync', 'scSound', 'scCredit', 'svProv', 'svStep', 't3Img', 't3Cam', 't3Line', 't3Osm', 'g3View', 'g3Q', 'c3View', 'c3Q'];
+const SCKEYS = ['scSrc', 'scUrl', 'scSpeed', 'scSync', 'scSound', 'scCredit', 'svProv', 'svStep', 't3Img', 't3Cam', 't3Line', 't3Osm', 'g3View', 'g3Q', 'c3View', 'c3Q', 'c3Wx'];
 const scSave = () => { try { localStorage.setItem('bikeLiveScenery', JSON.stringify(Object.fromEntries(SCKEYS.map(k => [k, $(k).type === 'checkbox' ? $(k).checked : $(k).value])))); } catch (e) {} };
 try { const sv = JSON.parse(localStorage.getItem('bikeLiveScenery') || '{}'); SCKEYS.forEach(k => { if (sv[k] == null) return; if ($(k).type === 'checkbox') $(k).checked = sv[k]; else $(k).value = sv[k]; }); } catch (e) {}
 SCKEYS.forEach(k => $(k).addEventListener('change', () => { scSave(); scSrcUi(); applySound(); showCredit(); }));
@@ -1374,6 +1376,7 @@ function rivalsNow() { if (!route || !rivals.length) return []; const T = raceCl
 
 // ---------- Countryside 3D (three.js game engine, countryside.js) ----------
 let c3 = null;
+$('c3Wx').addEventListener('change', () => { if (c3 && c3.setWeather) c3.setWeather($('c3Wx').value); });
 function c3Stop() { if (c3) { try { c3.stop(); } catch (e) {} c3 = null; } $('c3d').hidden = true; }
 async function c3Start() {
   scClear();
@@ -1386,7 +1389,7 @@ async function c3Start() {
   const stageMsg = t => { if (t) { $('scPh').hidden = false; scMsg(t); } else $('scPh').hidden = true; };
   try {
     c3 = mod.start({ el: $('c3d'), geo: route.geo, total: route.total, posAt, getD: () => rDist, getMps: routeMps,
-      getEye: () => num('c3View', 1.5), quality: $('c3Q').value, getRivals: rivalsNow, msg: stageMsg, fallbackHeight: () => eleAt(rDist),
+      getEye: () => num('c3View', 1.5), quality: $('c3Q').value, getRivals: rivalsNow, weather: $('c3Wx').value, msg: stageMsg, fallbackHeight: () => eleAt(rDist),
       ready: note => { $('scPh').hidden = true; scMsg(`Countryside 3D on ${route.name}. Tap ▶ to preview, or start the route and ride.` + (note || '')); } });
     $('credit').textContent = c3.credit;
   } catch (e) { c3Stop(); $('scPh').hidden = false; scMsg('3D view could not start on this device: ' + errText(e)); }
