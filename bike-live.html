@@ -66,7 +66,8 @@ input[type=text]{width:100%;background:var(--bg);color:var(--text);border:1px so
 .t3d[hidden]{display:none}
 .t3d .maplibregl-ctrl-attrib{font-size:10px}
 .t3d .maplibregl-ctrl-top-right{top:72px}
-.stage .g3d{position:absolute;inset:0;width:100%;height:100%}
+.stage .g3d,.stage .c3d{position:absolute;inset:0;width:100%;height:100%}
+.c3d[hidden]{display:none}
 .g3d[hidden]{display:none}
 #g3d .cesium-viewer-bottom{left:232px!important;right:64px!important;bottom:2px!important;padding:0}
 .g3d .cesium-widget-credits{font-size:10px}
@@ -99,7 +100,7 @@ body.immersive .hud .b{font-size:52px}
 </head>
 <body>
 <header>
-  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v22</span></h1>
+  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v23</span></h1>
   <button class="primary" id="btnBike">Connect bike</button>
   <button id="btnHr">Connect HR strap</button>
   <button id="btnScenery">Scenery</button>
@@ -121,6 +122,7 @@ body.immersive .hud .b{font-size:52px}
       <div id="ytWrap"><div id="ytPlayer"></div></div>
       <div class="t3d" id="t3d" hidden></div>
       <div class="g3d" id="g3d" hidden></div>
+      <div class="c3d" id="c3d" hidden></div>
       <img class="svimg" id="sv1" alt=""><img class="svimg" id="sv2" alt="">
       <div class="svbadge" id="svBadge" hidden></div>
       <div class="ph" id="scPh">Choose some scenery below: paste a YouTube link, an open-licence video link (e.g. Wikimedia Commons), or pick a video file.</div>
@@ -138,6 +140,7 @@ body.immersive .hud .b{font-size:52px}
         <option value="url">Video link (open licence, e.g. Commons)</option>
         <option value="file">Video file on this device</option>
         <option value="sv">Street view along my GPX route</option>
+        <option value="c3d">Countryside 3D (game engine) along my GPX route</option>
         <option value="t3d">3D landscape along my GPX route</option>
         <option value="g3d">Google photorealistic 3D along my GPX route</option>
       </select>
@@ -170,6 +173,10 @@ body.immersive .hud .b{font-size:52px}
       <label>Camera <select id="t3Cam"><option value="2">Eye level</option><option value="12" selected>Low</option><option value="35">Drone</option><option value="90">High</option></select></label>
       <label><input type="checkbox" id="t3Osm" checked> 3D buildings &amp; woods</label>
       <label><input type="checkbox" id="t3Line" checked> Show route line</label>
+    </div>
+    <div class="svrow" id="c3Row" hidden>
+      <label>Camera <select id="c3View"><option value="1.5" selected>Eye level</option><option value="4">Low</option><option value="12">Medium</option><option value="30">Drone</option></select></label>
+      <label>Quality <select id="c3Q"><option value="fast">Fast (no shadows)</option><option value="normal" selected>Normal</option><option value="high">High</option></select></label>
     </div>
     <div class="svrow" id="g3Row" hidden>
       <input type="password" id="g3Key" placeholder="Google Maps API key (Map Tiles API)" autocomplete="off">
@@ -828,14 +835,14 @@ render(); drawChart();
 // ---------- scenery (speed-synced video) ----------
 const vid = $('vid');
 let scKind = null, ytPlayer = null, ytRates = [1], ytReady = false, ytRate = 1, ytPlaying = false, scSmooth = 0, ytApi = null;
-const SCKEYS = ['scSrc', 'scUrl', 'scSpeed', 'scSync', 'scSound', 'scCredit', 'svProv', 'svStep', 't3Img', 't3Cam', 't3Line', 't3Osm', 'g3View', 'g3Q'];
+const SCKEYS = ['scSrc', 'scUrl', 'scSpeed', 'scSync', 'scSound', 'scCredit', 'svProv', 'svStep', 't3Img', 't3Cam', 't3Line', 't3Osm', 'g3View', 'g3Q', 'c3View', 'c3Q'];
 const scSave = () => { try { localStorage.setItem('bikeLiveScenery', JSON.stringify(Object.fromEntries(SCKEYS.map(k => [k, $(k).type === 'checkbox' ? $(k).checked : $(k).value])))); } catch (e) {} };
 try { const sv = JSON.parse(localStorage.getItem('bikeLiveScenery') || '{}'); SCKEYS.forEach(k => { if (sv[k] == null) return; if ($(k).type === 'checkbox') $(k).checked = sv[k]; else $(k).value = sv[k]; }); } catch (e) {}
 SCKEYS.forEach(k => $(k).addEventListener('change', () => { scSave(); scSrcUi(); applySound(); showCredit(); }));
 function scSrcUi() {
-  const g3 = $('scSrc').value === 'g3d', t3 = $('scSrc').value === 't3d', sv = $('scSrc').value === 'sv', f = $('scSrc').value === 'file' || sv || t3 || g3;
-  $('svRow').hidden = !sv; $('t3Row').hidden = !t3; $('g3Row').hidden = !g3;
-  ['scSpeed', 'scSync', 'scSound'].forEach(k => { $(k).parentElement.hidden = sv || t3 || g3; });
+  const c3 = $('scSrc').value === 'c3d', g3 = $('scSrc').value === 'g3d', t3 = $('scSrc').value === 't3d', sv = $('scSrc').value === 'sv', f = $('scSrc').value === 'file' || sv || t3 || g3 || c3;
+  $('svRow').hidden = !sv; $('t3Row').hidden = !t3; $('g3Row').hidden = !g3; $('c3Row').hidden = !c3;
+  ['scSpeed', 'scSync', 'scSound'].forEach(k => { $(k).parentElement.hidden = sv || t3 || g3 || c3; });
   $('scUrl').hidden = f;
   $('scUrl').placeholder = $('scSrc').value === 'yt' ? 'Paste a YouTube link' : 'Paste a direct video link (.webm / .mp4)';
 }
@@ -864,7 +871,7 @@ function loadYTApi() {
   return ytApi;
 }
 function scClear() {
-  svStop(); t3Stop(); g3Stop();
+  svStop(); t3Stop(); g3Stop(); c3Stop();
   try { vid.pause(); } catch (e) {}
   if (vid.src && vid.src.startsWith('blob:')) URL.revokeObjectURL(vid.src);
   vid.removeAttribute('src'); vid.load();
@@ -882,6 +889,7 @@ async function scLoad() {
   if (src === 'sv') { svStart(); return; }
   if (src === 't3d') { t3Start(); return; }
   if (src === 'g3d') { g3Start(); return; }
+  if (src === 'c3d') { c3Start(); return; }
   const url = $('scUrl').value.trim();
   if (!url) return scMsg('Paste a link first.');
   scClear();
@@ -1260,6 +1268,26 @@ function t3Frame(now) {
     const zoom = Math.log2(ctc * 40075016.686 * Math.cos(ctr.lat * Math.PI / 180) / (dist * 512));
     if (isFinite(zoom) && isFinite(ctr.lat) && isFinite(ctr.lon)) map3d.jumpTo({ center: [ctr.lon, ctr.lat], zoom: Math.min(24, zoom), pitch, bearing: t3Brg, roll: 0 });
   } catch (e) { if (!t3Err) { t3Err = 1; scMsg('3D camera error: ' + errText(e) + '. Tap Load to restart.'); } }
+}
+
+// ---------- Countryside 3D (three.js game engine, countryside.js) ----------
+let c3 = null;
+function c3Stop() { if (c3) { try { c3.stop(); } catch (e) {} c3 = null; } $('c3d').hidden = true; }
+async function c3Start() {
+  scClear();
+  if (!route || !route.geo) { $('scPh').hidden = false; return scMsg('Countryside 3D needs a route with map coordinates: open Route and import a GPX file first.'); }
+  $('scPh').hidden = false; scMsg('Loading the 3D engine…');
+  let mod;
+  try { mod = await import('./countryside.js?v=' + encodeURIComponent(APP_VER || 'x')); }
+  catch (e) { return scMsg('Could not load the 3D engine: ' + errText(e)); }
+  scKind = 'c3d'; $('c3d').hidden = false;
+  const stageMsg = t => { if (t) { $('scPh').hidden = false; scMsg(t); } else $('scPh').hidden = true; };
+  try {
+    c3 = mod.start({ el: $('c3d'), geo: route.geo, total: route.total, posAt, getD: () => rDist, getMps: routeMps,
+      getEye: () => num('c3View', 1.5), quality: $('c3Q').value, msg: stageMsg, fallbackHeight: () => eleAt(rDist),
+      ready: note => { $('scPh').hidden = true; scMsg(`Countryside 3D on ${route.name}. Tap ▶ to preview, or start the route and ride.` + (note || '')); } });
+    $('credit').textContent = c3.credit;
+  } catch (e) { c3Stop(); $('scPh').hidden = false; scMsg('3D view could not start on this device: ' + errText(e)); }
 }
 
 // ---------- Google Photorealistic 3D Tiles (CesiumJS) ----------
