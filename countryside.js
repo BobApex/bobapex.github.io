@@ -787,6 +787,14 @@ export function start(o) {
     }
   }
   const riderObjs = new Map();
+  // lean into bends like a real bike: tan(lean) = v^2 * curvature / g  (positive = turning/leaning left)
+  function leanFor(posFn, d, v) {
+    const [ax, az] = posFn(d - 12), [bx, bz] = posFn(d), [cx2, cz2] = posFn(d + 12);
+    const ux = bx - ax, uz = bz - az, wx2 = cx2 - bx, wz2 = cz2 - bz, l1 = Math.hypot(ux, uz) || 1, l2 = Math.hypot(wx2, wz2) || 1;
+    const turn = Math.asin(Math.max(-1, Math.min(1, (uz * wx2 - ux * wz2) / (l1 * l2))));   // heading change over ~12 m
+    const k = turn / ((l1 + l2) / 2);
+    return Math.max(-0.55, Math.min(0.55, Math.atan(v * v * k / 9.81)));
+  }
   // ----- grass tufts on the verges near you (rebuilt as you move) -----
   const tuftGeo = (() => {
     const pos = [], col = [];
@@ -832,14 +840,17 @@ export function start(o) {
       if (Math.hypot(x - camX, z - camZ) > 700 || rv.d <= 0.5) { const m0 = riderObjs.get(rv.id); if (m0) m0.visible = false; return; }
       let m = riderObjs.get(rv.id); if (!m) { m = makeRider(rv.col, rv.ghost); scene.add(m); riderObjs.set(rv.id, m); }
       seen.add(rv.id); m.visible = true;
-      m.position.set(x, heightAt(x, z), z); m.rotation.set(0, Math.atan2(dx, dz), 0);
+      const u = m.userData, v = u.lastD == null || dt <= 0 ? 0 : Math.max(0, Math.min(25, (rv.d - u.lastD) / dt));
+      u.v = u.v == null ? v : u.v + (v - u.v) * Math.min(1, dt * 2); u.lastD = rv.d;
+      const lean = leanFor(posXZ, rv.d, Math.min(14, u.v)); u.lean = (u.lean || 0) + (lean - (u.lean || 0)) * Math.min(1, dt * 3);
+      m.position.set(x, heightAt(x, z), z); m.rotation.set(0, Math.atan2(dx, dz), -u.lean);
       poseRider(m, rv.d);
     });
     for (const [id, m] of riderObjs) if (!seen.has(id)) m.visible = false;
   }
 
   // ----- camera follows the rider -----
-  let last = performance.now(), look = null, eyeY = null, raf = 0; const lane = [0, 0];
+  let last = performance.now(), look = null, eyeY = null, raf = 0, camLean = 0; const lane = [0, 0];
   const smoothXZ = d => { let sx = 0, sz = 0; for (const k of [-10, -5, 0, 5, 10]) { const [x, z] = posXZ(d + k); sx += x; sz += z; } return [sx / 5, sz / 5]; };
   function frame(now) {
     raf = requestAnimationFrame(frame);
@@ -859,6 +870,8 @@ export function start(o) {
     const target = new THREE.Vector3(tx, ty, tz);
     look = look ? look.lerp(target, Math.min(1, dt * 3)) : target;
     camera.position.set(cx, eyeY, cz); camera.lookAt(look);
+    { const want = eye <= 3 ? leanFor(smoothXZ, camD, Math.min(14, Math.abs(o.getMps()))) * Math.sign(o.getMps() || 1) : 0;
+      camLean += (want - camLean) * Math.min(1, dt * 2.5); camera.rotateZ(camLean); }
     sky.position.copy(camera.position); clouds.position.set(cx, 0, cz);
     clouds.children.forEach((s, k) => { s.position.x += dt * (3 + (k % 3)) * (wx.rain ? 2 : 1); if (s.position.x > 3500) s.position.x -= 7000; });
     if (rain.visible) { rain.position.set(cx, eyeY - 8, cz); const p = rainGeo.attributes.position.array, fall = dt * 11;
