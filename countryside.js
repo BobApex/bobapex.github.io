@@ -696,6 +696,57 @@ export function start(o) {
   }
   const streamTimer = setInterval(stream, 250); stream();
 
+  // ----- other riders (ghosts and computer riders): simple low-poly cyclists -----
+  const RM = { skin: new THREE.MeshLambertMaterial({ color: 0xd9a77f }), black: new THREE.MeshLambertMaterial({ color: 0x1d1d1f }), tyre: new THREE.MeshLambertMaterial({ color: 0x222222 }), metal: new THREE.MeshLambertMaterial({ color: 0x9a9da2 }) };
+  const RG = { tube: new THREE.CylinderGeometry(1, 1, 1, 6), limb: new THREE.CylinderGeometry(1, 0.8, 1, 6), wheel: new THREE.TorusGeometry(0.34, 0.022, 6, 28), head: new THREE.SphereGeometry(0.11, 10, 8), helmet: new THREE.SphereGeometry(0.135, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), torso: new THREE.BoxGeometry(0.34, 0.2, 0.6) };
+  const Y = new THREE.Vector3(0, 1, 0), tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
+  function limb(mesh, a, b, r) { tmpA.subVectors(b, a); const L = tmpA.length(); mesh.position.copy(a).addScaledVector(tmpA, 0.5); mesh.quaternion.setFromUnitVectors(Y, tmpA.normalize()); mesh.scale.set(r, L, r); }
+  function makeRider(col, ghost) {
+    const g = new THREE.Group(), jersey = new THREE.MeshLambertMaterial({ color: col, transparent: ghost, opacity: ghost ? 0.75 : 1 }), frameM = new THREE.MeshLambertMaterial({ color: new THREE.Color(col).multiplyScalar(0.7) });
+    const add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; g.add(m); return m; };
+    const V = (x, y, z) => new THREE.Vector3(x, y, z);
+    const wr = add(RG.wheel, RM.tyre), wf = add(RG.wheel, RM.tyre); wr.position.set(0, 0.34, -0.5); wf.position.set(0, 0.34, 0.5); wr.rotation.y = wf.rotation.y = Math.PI / 2;
+    const P = { hubR: V(0, 0.34, -0.5), hubF: V(0, 0.34, 0.5), bb: V(0, 0.3, -0.05), seat: V(0, 0.86, -0.22), head: V(0, 0.84, 0.36), headLo: V(0, 0.7, 0.4), bar: V(0, 0.92, 0.44) };
+    for (const [a, b] of [['hubR', 'bb'], ['hubR', 'seat'], ['bb', 'seat'], ['seat', 'head'], ['bb', 'headLo'], ['headLo', 'hubF'], ['head', 'bar']]) limb(add(RG.tube, frameM), P[a], P[b], 0.022);
+    limb(add(RG.tube, RM.black), V(-0.21, 0.92, 0.44), V(0.21, 0.92, 0.44), 0.016);
+    const hip = V(0, 0.95, -0.2), sh = V(0, 1.33, 0.24);
+    const torso = add(RG.torso, jersey); torso.position.copy(hip).lerp(sh, 0.5); torso.lookAt(tmpB.copy(sh).add(g.position)); torso.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), tmpA.subVectors(sh, hip).normalize()); torso.scale.set(1, 1, hip.distanceTo(sh) / 0.6 * 1.15);
+    const head = add(RG.head, RM.skin); head.position.set(0, 1.47, 0.36); const hel = add(RG.helmet, jersey); hel.position.set(0, 1.49, 0.35);
+    for (const sx of [-1, 1]) { const s0 = V(sx * 0.17, 1.3, 0.22), el = V(sx * 0.2, 1.1, 0.36), hd = V(sx * 0.19, 0.93, 0.44); limb(add(RG.limb, jersey), s0, el, 0.045); limb(add(RG.limb, RM.skin), el, hd, 0.038); }
+    const legs = [-1, 1].map(sx => ({ sx, thigh: add(RG.limb, RM.black), shin: add(RG.limb, RM.skin), crank: add(RG.tube, RM.metal) }));
+    g.userData = { wr, wf, legs, hip, bb: P.bb };
+    return g;
+  }
+  function poseRider(g, d) {
+    const u = g.userData, wheelA = -d / 0.34, crankA = d / (2.13 * 2.6) * Math.PI * 2;
+    u.wr.rotation.x = u.wf.rotation.x = 0; u.wr.rotation.z = u.wf.rotation.z = wheelA;
+    for (const L of u.legs) {
+      const a = crankA + (L.sx > 0 ? 0 : Math.PI), foot = new THREE.Vector3(L.sx * 0.11, u.bb.y + Math.sin(a) * 0.17, u.bb.z + Math.cos(a) * 0.17), hip = new THREE.Vector3(L.sx * 0.1, u.hip.y, u.hip.z);
+      const dd = hip.distanceTo(foot), l = 0.46, mid = hip.clone().lerp(foot, 0.5), h = Math.sqrt(Math.max(0, l * l - dd * dd / 4));
+      const dir = new THREE.Vector3().subVectors(foot, hip).normalize(), fwd = new THREE.Vector3(0, -dir.z, dir.y).normalize();   // knee bends forward
+      if (fwd.z < 0) fwd.negate();
+      const knee = mid.addScaledVector(fwd, h);
+      limb(L.thigh, hip, knee, 0.06); limb(L.shin, knee, foot, 0.045); limb(L.crank, new THREE.Vector3(L.sx * 0.08, u.bb.y, u.bb.z), foot, 0.012);
+    }
+  }
+  const riderObjs = new Map();
+  function updateRiders(dt, camX, camZ) {
+    const list = o.getRivals ? o.getRivals() : [];
+    const seen = new Set();
+    list.forEach((rv, k) => {
+      const [ax, az] = posXZ(rv.d - 5), [bx, bz] = posXZ(rv.d + 5), L = Math.hypot(bx - ax, bz - az) || 1, dx = (bx - ax) / L, dz = (bz - az) / L;
+      let [x, z] = posXZ(rv.d);
+      const [ox, oz] = laneOffset(x, z, dx, dz); x += ox; z += oz;
+      const side = ((k % 3) - 1) * 0.7; x += dz * side; z -= dx * side;   // spread across the lane
+      if (Math.hypot(x - camX, z - camZ) > 700 || rv.d <= 0.5) { const m0 = riderObjs.get(rv.id); if (m0) m0.visible = false; return; }
+      let m = riderObjs.get(rv.id); if (!m) { m = makeRider(rv.col, rv.ghost); scene.add(m); riderObjs.set(rv.id, m); }
+      seen.add(rv.id); m.visible = true;
+      m.position.set(x, heightAt(x, z), z); m.rotation.set(0, Math.atan2(dx, dz), 0);
+      poseRider(m, rv.d);
+    });
+    for (const [id, m] of riderObjs) if (!seen.has(id)) m.visible = false;
+  }
+
   // ----- camera follows the rider -----
   let last = performance.now(), look = null, eyeY = null, raf = 0; const lane = [0, 0];
   const smoothXZ = d => { let sx = 0, sz = 0; for (const k of [-10, -5, 0, 5, 10]) { const [x, z] = posXZ(d + k); sx += x; sz += z; } return [sx / 5, sz / 5]; };
@@ -721,6 +772,7 @@ export function start(o) {
     clouds.children.forEach((s, k) => { s.position.x += dt * (3 + (k % 3)); if (s.position.x > 3500) s.position.x -= 7000; });
     const fwd = new THREE.Vector3(tx - cx, 0, tz - cz).normalize();
     sun.target.position.set(cx + fwd.x * 50, gy, cz + fwd.z * 50); sun.position.copy(sun.target.position).addScaledVector(sunDir, 400);
+    updateRiders(dt, cx, cz);
     renderer.render(scene, camera);
   }
   raf = requestAnimationFrame(frame);
@@ -729,6 +781,8 @@ export function start(o) {
     stop() {
       stopped = true; cancelAnimationFrame(raf); clearInterval(streamTimer);
       for (const k of [...tiles.keys()]) dropTile(k);
+      for (const m of riderObjs.values()) { scene.remove(m); m.traverse(c => { if (c.material && c.material !== RM.skin) c.material.dispose && c.material.dispose(); }); }
+      Object.values(RM).forEach(m => m.dispose()); Object.values(RG).forEach(g => g.dispose());
       Object.values(M).forEach(m => m.dispose()); Object.values(T).forEach(t => t.dispose && t.dispose()); Object.values(G).forEach(g => g.dispose());
       renderer.dispose(); try { renderer.forceContextLoss(); } catch (e) {} renderer.domElement.remove();
     },

@@ -60,7 +60,7 @@ input[type=text]{width:100%;background:var(--bg);color:var(--text);border:1px so
 .hud .b{font-size:34px;font-weight:700}.hud .u{font-size:13px;opacity:.75;margin-left:3px}
 .hud .s{font-size:14px;opacity:.9}
 .pvbar{display:inline-flex;align-items:center;gap:4px;margin-left:8px;color:var(--muted)}.pvbar button{padding:6px 10px;font-size:16px;min-width:0}
-.hud.tl{top:12px;left:12px}.hud.tc{top:12px;left:50%;transform:translateX(-50%);padding:2px 6px;display:flex;align-items:center;gap:2px}.hud.tc .s{min-width:64px;text-align:center;font-size:13px}.hud.tr{top:12px;right:12px;text-align:right}.hud.bl{bottom:12px;left:12px}.hud.br{bottom:12px;right:12px;padding:4px}
+.hud.tl{top:12px;left:12px}.hud.tc{top:12px;left:50%;transform:translateX(-50%);padding:2px 6px;display:flex;align-items:center;gap:2px}.hud.tc .s{min-width:64px;text-align:center;font-size:13px}.hud.tr{top:12px;right:12px;text-align:right}.hud.rv{top:76px;right:12px;font-size:13px;line-height:1.45;padding:6px 10px;min-width:170px}.hud.rv .me{color:var(--accent,#ff8a3d);font-weight:600}.hud.rv .pos{font-size:15px;font-weight:600;margin-bottom:2px}.hud.rv i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}.hud.bl{bottom:12px;left:12px}.hud.br{bottom:12px;right:12px;padding:4px}
 .hud[hidden],.stage .ph[hidden]{display:none}
 .stage .t3d{position:absolute!important;inset:0;width:100%;height:100%}
 .t3d[hidden]{display:none}
@@ -100,7 +100,7 @@ body.immersive .hud .b{font-size:52px}
 </head>
 <body>
 <header>
-  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v24</span></h1>
+  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v25</span></h1>
   <button class="primary" id="btnBike">Connect bike</button>
   <button id="btnHr">Connect HR strap</button>
   <button id="btnScenery">Scenery</button>
@@ -128,6 +128,7 @@ body.immersive .hud .b{font-size:52px}
       <div class="ph" id="scPh">Choose some scenery below: paste a YouTube link, an open-licence video link (e.g. Wikimedia Commons), or pick a video file.</div>
       <div class="hud tl"><div><span class="b" id="hSpeed">—</span><span class="u">km/h</span></div><div class="s"><span id="hPower">—</span> W · <span id="hCad">—</span> rpm</div></div>
       <div class="hud tc" id="pvHud" hidden><button type="button" data-pv="rew" title="Rewind" aria-label="Rewind">⏪</button><button type="button" data-pv="play" title="Play" aria-label="Play">▶</button><button type="button" data-pv="pause" title="Pause" aria-label="Pause">⏸</button><button type="button" data-pv="ff" title="Fast forward" aria-label="Fast forward">⏩</button><span class="s pvTxt"></span></div>
+      <div class="hud rv" id="rvHud" hidden></div>
       <div class="hud tr"><div class="s" id="hTime">0:00</div><div class="s" id="hDist">0.00 km</div><div class="s" id="hHr"></div></div>
       <div class="hud bl" id="hRoute" hidden><div><span class="b" id="hGrade">0.0</span><span class="u">%</span></div><div class="s" id="hTarget"></div></div>
       <div class="hud br"><button id="btnImm" aria-label="Full screen">⤢</button></div>
@@ -212,12 +213,20 @@ body.immersive .hud .b{font-size:52px}
       <label>Rider + bike kg <input type="number" id="optMass" min="40" max="160" value="85"></label>
       <label>Speed <select id="optSpeed"><option value="physics">Physics (power &amp; gradient)</option><option value="bike">Bike (cadence)</option></select></label>
     </div>
+    <div class="row" style="margin-top:8px" id="rvRow">
+      <span style="color:var(--muted)">Race against:</span>
+      <label><input type="checkbox" id="rvGpx" checked> my real ride (GPX times)</label>
+      <label><input type="checkbox" id="rvBest" checked> my best ride here</label>
+      <label>Computer riders <select id="rvBots"><option value="0">None</option><option value="easy">3 easy</option><option value="mixed" selected>5 mixed</option><option value="strong">5 strong</option></select></label>
+    </div>
+    <div class="small" id="rvInfo"></div>
     <div class="small" id="routeInfo"></div>
     <div class="rgrid">
       <div class="tile" id="t-target"><div class="label">Target level</div><div class="val"><span id="vTarget">—</span></div><div class="cue" id="vCue"></div></div>
       <div class="tile"><div class="label">Gradient</div><div class="val"><span id="vGrade">—</span><span class="unit">%</span></div><div class="sub" id="xNext"></div></div>
       <div class="tile"><div class="label">Route distance</div><div class="val"><span id="vRDist">0.00</span><span class="unit">km</span></div><div class="sub" id="xRDist"></div></div>
       <div class="tile"><div class="label">Climbed</div><div class="val"><span id="vClimb">0</span><span class="unit">m</span></div><div class="sub" id="xClimb"></div></div>
+      <div class="tile"><div class="label">Race position</div><div class="val"><span id="vRace">—</span></div><div class="sub" id="xRace"></div></div>
       <div class="tile"><div class="label">Virtual speed</div><div class="val"><span id="vVSpeed">—</span><span class="unit">km/h</span></div><div class="sub" id="xVSpeed"></div></div>
     </div>
     <canvas id="profile"></canvas>
@@ -606,6 +615,11 @@ const ROUTES = [
 // Route model: pts = [{d (m), e (m)}], resampled every 100 m
 let route = null, rDist = 0, rClimb = 0, rTime = 0, rActive = false, lastTarget = null, rVSpeed = 0;
 let pvRate = 0, pvLevel = 0, pvLast = performance.now();   // route preview (see below)
+let rcT = 0, rcAt = performance.now(), rcRate = 0, rcHist = [[0, 0]], rivals = [], rcPreview = false;
+const BOTSETS = { easy: [[95, 'Easy Eddie'], [110, 'Sunday Sue'], [125, 'Steady Steve']],
+  mixed: [[115, 'Sunday Sue'], [140, 'Steady Steve'], [165, 'Club Claire'], [190, 'Racing Raj'], [225, 'Fast Fran']],
+  strong: [[180, 'Club Claire'], [205, 'Racing Raj'], [230, 'Fast Fran'], [255, 'Pro Pete'], [285, 'Climber Kim']] };
+const RV_COLS = ['#e74c3c', '#3498db', '#f1c40f', '#9b59b6', '#1abc9c', '#e67e22', '#2ecc71', '#ecf0f1'];
 
 function fromSegs(r) {
   const pts = [{ d: 0, e: r.start }]; let d = 0, e = r.start;
@@ -630,20 +644,22 @@ function parseGPX(text, fname) {
   for (const n of nodes) {
     const ele = n.getElementsByTagName('ele')[0];
     if (!ele) continue;
-    raw.push({ lat: +n.getAttribute('lat'), lon: +n.getAttribute('lon'), e: +ele.textContent });
+    const tm = n.getElementsByTagName('time')[0], ts = tm ? Date.parse(tm.textContent) : NaN;
+    raw.push({ lat: +n.getAttribute('lat'), lon: +n.getAttribute('lon'), e: +ele.textContent, ts });
   }
   if (raw.length < 2) throw new Error('No track points with elevation found in this GPX file.');
-  const R = 6371000, rad = x => x * Math.PI / 180, pts = [{ d: 0, e: raw[0].e }], geo = [{ d: 0, lat: raw[0].lat, lon: raw[0].lon }];
+  const R = 6371000, rad = x => x * Math.PI / 180, pts = [{ d: 0, e: raw[0].e }], geo = [{ d: 0, lat: raw[0].lat, lon: raw[0].lon, t: 0 }], t0 = raw[0].ts;
   let d = 0;
   for (let i = 1; i < raw.length; i++) {
     const a = raw[i - 1], b = raw[i], dl = rad(b.lat - a.lat), dn = rad(b.lon - a.lon);
     const h = Math.sin(dl / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dn / 2) ** 2;
     const step = 2 * R * Math.asin(Math.sqrt(h));
     if (step < 0.5) continue;
-    d += step; pts.push({ d, e: b.e }); geo.push({ d, lat: b.lat, lon: b.lon });
+    d += step; pts.push({ d, e: b.e }); geo.push({ d, lat: b.lat, lon: b.lon, t: (b.ts - t0) / 1000 });
   }
   const r = resample(pts, (doc.getElementsByTagName('name')[0]?.textContent || fname).trim(), 'Imported GPX');
   r.geo = geo;
+  if (geo.every((g, i) => Number.isFinite(g.t) && (!i || g.t >= geo[i - 1].t)) && geo[geo.length - 1].t > 60) r.times = geo.map(g => [g.t, g.d]);
   // smooth elevation (5-point moving average) to tame GPS noise
   const e = r.pts.map(p => p.e);
   r.pts.forEach((p, i) => { if (i < 2 || i > e.length - 3) return; const w = e.slice(i - 2, i + 3); p.e = w.reduce((a, b) => a + b, 0) / 5; });
@@ -686,8 +702,8 @@ function routeTick(p, bikeKmh) {
   rDist = Math.min(route.total, rDist + v);
   const e1 = eleAt(rDist);
   if (e1 > e0) rClimb += e1 - e0;
-  rTime++;
-  if (rDist >= route.total) { rActive = false; $('routeInfo').textContent = `Finished ${route.name} in ${fmtT(rTime)}.`; }
+  rTime++; raceAdvance(1, 1);
+  if (rDist >= route.total) { rActive = false; $('routeInfo').textContent = `Finished ${route.name} in ${fmtT(rTime)}.`; saveBest(true); }
 }
 
 function renderRoute() {
@@ -748,7 +764,7 @@ RKEYS.forEach(k => $(k).addEventListener('change', () => {
   renderRoute();
 }));
 
-function loadRoute(r) { route = r; rDist = 0; pvRate = 0; rClimb = 0; rTime = 0; rActive = false; lastTarget = null; $('routeInfo').textContent = r.note || ''; renderRoute(); }
+function loadRoute(r) { route = r; rDist = 0; pvRate = 0; raceReset(); rClimb = 0; rTime = 0; rActive = false; lastTarget = null; $('routeInfo').textContent = r.note || ''; renderRoute(); }
 $('routeSel').innerHTML = ROUTES.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
 $('routeSel').onchange = () => loadRoute(fromSegs(ROUTES.find(r => r.id === $('routeSel').value)));
 $('gpxFile').onchange = async ev => {
@@ -757,7 +773,9 @@ $('gpxFile').onchange = async ev => {
   catch (e) { $('routeInfo').textContent = 'Could not read GPX: ' + errText(e); }
 };
 $('btnRoute').onclick = () => { const pnl = $('routePanel'); pnl.hidden = !pnl.hidden; if (!pnl.hidden) { if (!route) $('routeSel').onchange(); else renderRoute(); } };
-$('btnRouteGo').onclick = () => { if (!route) $('routeSel').onchange(); if (rDist >= route.total) loadRoute(route); rActive = true; startSession(); $('routeInfo').textContent = (route.note || '') + ' · Riding: dial in the target level.'; renderRoute(); };
+$('btnRouteGo').onclick = () => { if (!route) $('routeSel').onchange(); if (rDist >= route.total) loadRoute(route);
+  if (rcPreview) { if (rDist < 50) rDist = 0; raceReset(); }   // after a preview, the race starts fresh from here
+  rActive = true; startSession(); $('routeInfo').textContent = (route.note || '') + ' · Riding: dial in the target level.'; renderRoute(); };
 $('btnRouteStop').onclick = () => { rActive = false; renderRoute(); };
 
 // ---------- render ----------
@@ -1271,6 +1289,89 @@ function t3Frame(now) {
   } catch (e) { if (!t3Err) { t3Err = 1; scMsg('3D camera error: ' + errText(e) + '. Tap Load to restart.'); } }
 }
 
+// ---------- Rivals: ghosts of real and past rides, and computer riders ----------
+// The race clock runs while you ride (moving time) or preview; every rival's position is a function of it.
+const bestKey = () => route ? 'bikeLiveBest:' + route.name + ':' + Math.round(route.total) : '';
+function trackTimeAt(tr, d) {   // tr: [[t, d]] with d non-decreasing -> time first reaching d
+  if (!tr.length || d > tr[tr.length - 1][1]) return null;
+  let lo = 0, hi = tr.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (tr[m][1] < d) lo = m + 1; else hi = m; }
+  if (!lo) return tr[0][0]; const a = tr[lo - 1], b = tr[lo]; return a[0] + (b[0] - a[0]) * ((d - a[1]) / ((b[1] - a[1]) || 1));
+}
+function trackDistAt(tr, t) {
+  if (!tr.length) return 0; if (t >= tr[tr.length - 1][0]) return tr[tr.length - 1][1];
+  let lo = 0, hi = tr.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (tr[m][0] < t) lo = m + 1; else hi = m; }
+  if (!lo) return tr[0][1]; const a = tr[lo - 1], b = tr[lo]; return a[1] + (b[1] - a[1]) * ((t - a[0]) / ((b[0] - a[0]) || 1));
+}
+function makeBot(P, name, i) {   // simulated rider holding roughly P watts, same physics as you
+  const tr = [[0, 0]], phase = i * 1.7, mass = 78 + (i % 3) * 4;
+  const extend = t => { while (tr[tr.length - 1][0] < t && tr[tr.length - 1][1] < route.total) { const [t0, d0] = tr[tr.length - 1], p = P * (1 + 0.07 * Math.sin(t0 / 41 + phase) + 0.04 * Math.sin(t0 / 13 + phase * 2)); tr.push([t0 + 1, Math.min(route.total, d0 + physicsSpeed(p, gradeAt(d0), mass))]); } };
+  return { name: `${name} · ${P} W`, short: name, col: RV_COLS[i % RV_COLS.length], distAt: t => { extend(t + 2); return trackDistAt(tr, t); }, timeAt: d => { extend(rcT + 5); return trackTimeAt(tr, d); } };
+}
+function raceReset() {
+  rcT = 0; rcAt = performance.now(); rcRate = 0; rcHist = [[0, rDist]]; rivals = []; rcPreview = false;
+  if (!route) return;
+  const info = [];
+  if (route.times && $('rvGpx').checked) { const tr = route.times; rivals.push({ name: 'You, outdoors (GPX)', short: 'Outdoor you', col: '#ffffff', ghost: true, distAt: t => trackDistAt(tr, t), timeAt: d => trackTimeAt(tr, d) }); }
+  else if (route.geo && !route.times) info.push('This GPX has no timestamps, so there is no outdoor ghost.');
+  if ($('rvBest').checked) {
+    let best = null; try { best = JSON.parse(localStorage.getItem(bestKey()) || 'null'); } catch (e) {}
+    if (best && best.tr && best.tr.length > 2) { const tr = best.tr; rivals.push({ name: `Your best here (${best.done ? fmtT(Math.round(best.time)) : 'unfinished'})`, short: 'Best you', col: '#ff8a3d', ghost: true, distAt: t => trackDistAt(tr, t), timeAt: d => trackTimeAt(tr, d) }); }
+    else info.push('No saved ride on this route yet: finish it once to race your best.');
+  }
+  (BOTSETS[$('rvBots').value] || []).forEach(([P, n], i) => rivals.push(makeBot(P, n, i + 2)));
+  $('rvInfo').textContent = info.join(' ');
+}
+function raceAdvance(dt, rate) {
+  rcT = Math.max(0, rcT + dt); rcAt = performance.now(); rcRate = rate;
+  if (dt > 0 && rDist >= rcHist[rcHist.length - 1][1]) rcHist.push([rcT, rDist]);
+  else if (dt < 0) { while (rcHist.length > 1 && rcHist[rcHist.length - 1][0] > rcT) rcHist.pop(); }
+  if (rActive && route && rDist >= route.total) saveBest(true);
+}
+function raceClock() { return rcT + Math.min(1, (performance.now() - rcAt) / 1000) * rcRate; }   // smooth between ticks
+function saveBest(done) {
+  if (!route || rcHist.length < 3 || rcPreview || rcHist[0][1] > 50) return;   // only real rides from the start count
+  let old = null; try { old = JSON.parse(localStorage.getItem(bestKey()) || 'null'); } catch (e) {}
+  const time = rcT, better = !old || (done && (!old.done || time < old.time)) || (!done && !old.done && rDist > (old.dist || 0));
+  if (!better) return;
+  const tr = rcHist.filter((p, i) => i === 0 || i === rcHist.length - 1 || i % 3 === 0).map(([t, d]) => [Math.round(t * 10) / 10, Math.round(d)]);
+  try { localStorage.setItem(bestKey(), JSON.stringify({ done, time, dist: rDist, tr, when: Date.now() })); } catch (e) {}
+}
+$('btnRouteStop').addEventListener('click', () => saveBest(false));
+['rvGpx', 'rvBest', 'rvBots'].forEach(id => $(id).addEventListener('change', () => { const t = rcT, h = rcHist; raceReset(); rcT = t; rcHist = h; }));
+// standings: who's ahead, and by how many seconds
+function raceStandings() {
+  if (!route || !rivals.length) return null;
+  const T = raceClock(), me = rDist, rows = [];
+  const myTimeAt = d => trackTimeAt(rcHist, d);
+  for (const r of rivals) {
+    const d = r.distAt(T); let gap = null;
+    if (d > me + 1) { const ta = r.timeAt(me); if (ta != null) gap = T - ta; }
+    else if (d < me - 1) { const tb = myTimeAt(d); if (tb != null) gap = tb - T; }
+    else gap = 0;
+    rows.push({ r, d, gap });
+  }
+  rows.push({ me: true, d: me, gap: 0 });
+  rows.sort((a, b) => b.d - a.d);
+  return { rows, pos: rows.findIndex(x => x.me) + 1, n: rows.length, T };
+}
+const fmtGap = g => g == null ? '' : (g >= 0 ? '+' : '−') + (Math.abs(g) >= 60 ? Math.floor(Math.abs(g) / 60) + ':' + String(Math.round(Math.abs(g) % 60)).padStart(2, '0') : Math.round(Math.abs(g)) + ' s');
+const ordinal = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
+function renderRace() {
+  const st = raceStandings();
+  if (!st) { $('rvHud').hidden = true; $('vRace').textContent = '—'; $('xRace').textContent = ''; return; }
+  $('vRace').textContent = `${ordinal(st.pos)} of ${st.n}`;
+  const ahead = st.rows[st.pos - 2], behind = st.rows[st.pos];
+  const ag = g => g == null ? '' : fmtGap(Math.abs(g)).slice(1);
+  $('xRace').textContent = [ahead && !ahead.me && `${ahead.r.short} ${ag(ahead.gap)} ahead`, behind && !behind.me && `${behind.r.short} ${ag(behind.gap)} behind`].filter(Boolean).join(' · ');
+  const i0 = Math.max(0, Math.min(st.rows.length - 5, st.pos - 3)), vis = st.rows.slice(i0, i0 + 5);
+  $('rvHud').innerHTML = `<div class="pos">${ordinal(st.pos)} of ${st.n}</div>` + vis.map((x, k) => x.me ? `<div class="me"><i style="background:#ff8a3d"></i>${i0 + k + 1}. You</div>` :
+    `<div><i style="background:${x.r.col}"></i>${i0 + k + 1}. ${x.r.short} <span style="opacity:.8">${x.gap == null ? Math.round((x.d - rDist)) + ' m' : fmtGap(x.gap)}</span></div>`).join('');
+  $('rvHud').hidden = !scKind;
+}
+setInterval(renderRace, 500);
+// for the 3D scene: where each rival is right now
+function rivalsNow() { if (!route || !rivals.length) return []; const T = raceClock(); return rivals.map((r, i) => ({ id: i, name: r.short, col: r.col, ghost: !!r.ghost, d: r.distAt(T) })); }
+
 // ---------- Countryside 3D (three.js game engine, countryside.js) ----------
 let c3 = null;
 function c3Stop() { if (c3) { try { c3.stop(); } catch (e) {} c3 = null; } $('c3d').hidden = true; }
@@ -1285,7 +1386,7 @@ async function c3Start() {
   const stageMsg = t => { if (t) { $('scPh').hidden = false; scMsg(t); } else $('scPh').hidden = true; };
   try {
     c3 = mod.start({ el: $('c3d'), geo: route.geo, total: route.total, posAt, getD: () => rDist, getMps: routeMps,
-      getEye: () => num('c3View', 1.5), quality: $('c3Q').value, msg: stageMsg, fallbackHeight: () => eleAt(rDist),
+      getEye: () => num('c3View', 1.5), quality: $('c3Q').value, getRivals: rivalsNow, msg: stageMsg, fallbackHeight: () => eleAt(rDist),
       ready: note => { $('scPh').hidden = true; scMsg(`Countryside 3D on ${route.name}. Tap ▶ to preview, or start the route and ride.` + (note || '')); } });
     $('credit').textContent = c3.credit;
   } catch (e) { c3Stop(); $('scPh').hidden = false; scMsg('3D view could not start on this device: ' + errText(e)); }
@@ -1419,6 +1520,7 @@ setInterval(() => {
   if (!pvRate || !route) return;
   if (rActive) { pvRate = 0; pvUi(); return; }           // rider pressed Start route
   rDist = Math.max(0, Math.min(route.total, rDist + pvRate * dt));
+  rcPreview = true; raceAdvance(Math.sign(pvRate) * dt * PV_MULTS[pvLevel], 0.2 * PV_MULTS[pvLevel]);
   if (rDist <= 0 || rDist >= route.total) pvRate = 0;
   renderRoute(); pvUi();
 }, 200);
