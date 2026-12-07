@@ -8,7 +8,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.m
 const TILE = 500, STEP = 12.5, TEX = 512, LOAD_R = 950, DROP_R = 1500, CORRIDOR = 350, CHUNK = 6000;
 const DEM_Z = 13, DEM_URL = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
-const idle = () => new Promise(r => setTimeout(r, 0));
+const idle = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));   // let a frame be drawn between pieces of work
 
 // ---------- small helpers ----------
 function rng(seed) { let s = (seed >>> 0) || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
@@ -312,10 +312,10 @@ export function start(o) {
     for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) { const [la, lo] = toLL(x, z), [fx, fy] = merc(la, lo), k = Math.floor(fx) + '/' + Math.floor(fy); if (!seen.has(k)) { seen.add(k); ps.push(demTile(Math.floor(fx), Math.floor(fy))); } }
     await Promise.all(ps);
   }
-  const node = new Map();
+  const node = new Map(); let demMiss = 0;
   function nodeH(i, j) {
     const k = i * 100003 + j; let h = node.get(k);
-    if (h === undefined) { const [la, lo] = toLL(i * STEP, j * STEP); h = demAt(la, lo); if (h == null) return fallbackH(i * STEP, j * STEP); node.set(k, h); }   // only cache real terrain
+    if (h === undefined) { const [la, lo] = toLL(i * STEP, j * STEP); h = demAt(la, lo); if (h == null) { demMiss++; return fallbackH(i * STEP, j * STEP); } node.set(k, h); }   // only cache real terrain
     return h;
   }
   function heightAt(x, z) {   // exactly matches the ground mesh triangles
@@ -377,6 +377,14 @@ export function start(o) {
         const k = a * 100003 + b; let arr = laneGrid.get(k); if (!arr) laneGrid.set(k, arr = []); arr.push([x0, z0, x1, z1, w, oneway]);
       }
     }
+  }
+  function roadAt(x, z, dx, dz) {   // nearest road running roughly along (dx, dz): centre point and width
+    const arr = laneGrid.get(Math.floor(x / LC) * 100003 + Math.floor(z / LC)); if (!arr) return null;
+    let best = null, bd = 14;
+    for (const sg of arr) { const [x0, z0, x1, z1] = sg, sx = x1 - x0, sz = z1 - z0, L = Math.hypot(sx, sz) || 1; if (Math.abs((sx * dx + sz * dz) / L) < 0.75) continue; const d = segDist(x, z, x0, z0, x1, z1); if (d < bd) { bd = d; best = sg; } }
+    if (!best) return null;
+    const [x0, z0, x1, z1, w] = best, sx = x1 - x0, sz = z1 - z0, L2 = sx * sx + sz * sz || 1, t = Math.max(0, Math.min(1, ((x - x0) * sx + (z - z0) * sz) / L2));
+    return { x: x0 + sx * t, z: z0 + sz * t, w };
   }
   function laneOffset(x, z, dx, dz) {
     const arr = laneGrid.get(Math.floor(x / LC) * 100003 + Math.floor(z / LC)); if (!arr) return [0, 0];
@@ -585,8 +593,9 @@ export function start(o) {
       }
       flush(true);
     };
-    for (const h of f.hedges) addHedge(h.pts, h.id, h.synthetic);
-    for (const a of f.areas) if (a.st.hedge) for (const ring of a.rings) addHedge(ring, a.id, false);
+    let nY = 0; const breathe = async every => { if (++nY % every === 0) { await idle(); return stopped; } return false; };
+    for (const h of f.hedges) { addHedge(h.pts, h.id, h.synthetic); if (await breathe(25)) return; }
+    for (const a of f.areas) if (a.st.hedge) { for (const ring of a.rings) addHedge(ring, a.id, false); if (await breathe(25)) return; }
     if (hi.length) { const m = new THREE.Mesh(mkGeo(hp, hu, hc, hi), M.hedge); m.castShadow = m.receiveShadow = true; grp.add(m); disp.push(m.geometry); }
     const wp = [], wu = [], wi = [];
     for (const wl of f.walls) {
@@ -608,6 +617,7 @@ export function start(o) {
     const bp = [], bu = [], bc = [], pp = [], pu = [], pc = [], rp = [], ru = [], rc = [];
     const WALLS = ['#a0604a', '#a96c50', '#94583f', '#c4a57c', '#e8e0cc', '#efece4', '#b8ad96', '#9b6650'], ROOFS = ['#7b4030', '#6a3a2c', '#4b5058', '#58402f', '#86503a', '#3f4349'];
     for (const b of bld) {
+      if (await breathe(60)) return;
       let ring = b.ring; const cx = ring.reduce((s, p) => s + p[0], 0) / ring.length, cz = ring.reduce((s, p) => s + p[1], 0) / ring.length;
       if (!inTile(cx, cz)) continue;
       let area = 0; for (let k = 0; k < ring.length; k++) { const [ax, az] = ring[k], [bx, bz] = ring[(k + 1) % ring.length]; area += ax * bz - bx * az; }
@@ -672,6 +682,7 @@ export function start(o) {
     const crowns = [[], [], [], [], [], []], trunks = [], col = new THREE.Color(), mtx = new THREE.Matrix4(), qn = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     let count = 0;
     for (const [x, z, r0, kind] of treesOut) {
+      if (await breathe(400)) return;
       if (!inTile(x, z) || count > 4500) continue;
       const r = rng(Math.floor(r0 * 1e9) + 1);
       const pick = r();
@@ -849,15 +860,78 @@ export function start(o) {
     for (const [id, m] of riderObjs) if (!seen.has(id)) m.visible = false;
   }
 
+  // ----- race furniture: flamme rouge (1 km to go), barriers, finish gantry -----
+  const RF = { red: new THREE.MeshLambertMaterial({ color: 0xd8222a }), white: new THREE.MeshLambertMaterial({ color: 0xf2f2f2 }), grey: new THREE.MeshLambertMaterial({ color: 0x8b9096 }) };
+  const bannerTex = (text, bg, fg, w, h, checks) => {
+    const c = canvas(w, h), g = c.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, w, h);
+    if (checks) { const sq = h / 4; for (let y = 0; y < 4; y++) for (let x = 0; x * sq < w; x++) if ((x + y) % 2 === 0 && (x * sq < w * 0.18 || x * sq > w * 0.82)) { g.fillStyle = '#111'; g.fillRect(x * sq, y * sq, sq, sq); } }
+    g.fillStyle = fg; g.font = `bold ${Math.round(h * 0.62)}px Helvetica, Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 2);
+    return tex(c, false);
+  };
+  const T2 = { kite: bannerTex('1 KM', '#d8222a', '#ffffff', 512, 128), finish: bannerTex('FINISH', '#ffffff', '#111111', 1024, 128, true) };
+  { const c = canvas(64, 64), g = c.getContext('2d'); g.clearRect(0, 0, 64, 64); g.fillStyle = '#c9ccd0'; g.fillRect(0, 0, 64, 5); g.fillRect(0, 50, 64, 5); g.fillRect(0, 0, 4, 64); g.fillRect(60, 0, 4, 64); for (let x = 9; x < 60; x += 7) g.fillRect(x, 5, 2, 45); T2.fence = tex(c, true); }
+  RF.fence = new THREE.MeshLambertMaterial({ map: T2.fence, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide });
+  RF.kite = new THREE.MeshLambertMaterial({ map: T2.kite, side: THREE.DoubleSide }); RF.finish = new THREE.MeshLambertMaterial({ map: T2.finish, side: THREE.DoubleSide });
+  RF.line = new THREE.MeshLambertMaterial({ map: (() => { const c = canvas(64, 16), g = c.getContext('2d'); for (let x = 0; x < 16; x++) for (let y = 0; y < 4; y++) { g.fillStyle = (x + y) % 2 ? '#111' : '#f4f4f4'; g.fillRect(x * 4, y * 4, 4, 4); } const t = tex(c, true); t.magFilter = THREE.NearestFilter; return t; })(), polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -10 });
+  let furn = null, furnKey = '', furnRough = false, furnAt = 0;
+  function across(d) {   // road centre, direction and width at route distance d
+    const [ax, az] = posXZ(d - 6), [bx, bz] = posXZ(d + 6), L = Math.hypot(bx - ax, bz - az) || 1, dx = (bx - ax) / L, dz = (bz - az) / L, [x, z] = posXZ(d);
+    const r = roadAt(x, z, dx, dz); return { x: r ? r.x : x, z: r ? r.z : z, dx, dz, w: r ? Math.max(4, r.w) : 6 };
+  }
+  function arch(d, kind) {
+    const a = across(d), g = new THREE.Group(), half = a.w / 2 + 1.2, nx = a.dz, nz = -a.dx;   // left of travel
+    const y0 = Math.min(heightAt(a.x + nx * half, a.z + nz * half), heightAt(a.x - nx * half, a.z - nz * half));
+    g.position.set(a.x, y0, a.z); g.rotation.y = Math.atan2(a.dx, a.dz);
+    if (kind === 'flamme') {   // red inflatable arch with the 1 km banner and the red triangle
+      const tor = new THREE.Mesh(new THREE.TorusGeometry(half, 0.45, 12, 40, Math.PI), RF.red); tor.castShadow = true; g.add(tor);
+      const ban = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.8), RF.kite); ban.position.set(0, half - 0.25, 0); g.add(ban);
+      const tri = new THREE.Shape(); tri.moveTo(-0.7, 0); tri.lineTo(0.7, 0); tri.lineTo(0, -1.1); tri.lineTo(-0.7, 0);
+      const fl = new THREE.Mesh(new THREE.ShapeGeometry(tri), RF.red); fl.material.side = THREE.DoubleSide; fl.position.set(0, half - 0.75, 0.05); g.add(fl);
+    } else {   // finish gantry: posts, banner, chequered line
+      for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.35, 5.6, 0.35), RF.grey); p.position.set(sx * half, 2.8, 0); p.castShadow = true; g.add(p); }
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(half * 2 + 0.4, 1.3, 0.3), [RF.grey, RF.grey, RF.grey, RF.grey, RF.finish, RF.finish]); beam.position.set(0, 5.4, 0); beam.castShadow = true; g.add(beam);
+      const line = new THREE.Mesh(new THREE.PlaneGeometry(a.w, 0.6), RF.line); line.rotation.x = -Math.PI / 2; line.position.set(0, heightAt(a.x, a.z) - y0 + 0.16, 0); line.material.map.repeat.set(a.w / 1.2, 1); g.add(line);
+    }
+    return g;
+  }
+  function fences(d0, d1) {   // crowd barriers both sides from the flamme rouge to just past the line
+    const pos = [], uv = [], idx = [];
+    for (const side of [1, -1]) {
+      let u = 0, prev = null, base = pos.length / 3, n = 0;
+      for (let d = d0; d <= d1; d += 2.5) {
+        const a = across(d), off = a.w / 2 + 0.9, x = a.x + a.dz * off * side, z = a.z - a.dx * off * side, y = heightAt(x, z);
+        if (prev) u += Math.hypot(x - prev[0], z - prev[1]) / 2.3; prev = [x, z];
+        pos.push(x, y, z, x, y + 1.1, z); uv.push(u, 0, u, 1);
+        if (n) { const p = base + (n - 1) * 2; idx.push(p, p + 2, p + 1, p + 1, p + 2, p + 3); } n++;
+      }
+    }
+    const m = new THREE.Mesh(mkGeo(pos, uv, null, idx), RF.fence); m.castShadow = true; return m;
+  }
+  function updateFurniture() {
+    const mk = o.getMarks ? o.getMarks() : null, key = mk ? `${mk.flamme}|${mk.finish}` : '';
+    if (key === furnKey && !(furnRough && performance.now() - furnAt > 3000)) return;   // rebuild only if built before its terrain had loaded
+    if (furn) { scene.remove(furn); furn.traverse(c => { if (c.geometry) c.geometry.dispose(); }); furn = null; }
+    furnKey = key; if (!mk || mk.finish == null) return;
+    const miss0 = demMiss;
+    furn = new THREE.Group();
+    if (mk.flamme != null) { furn.add(arch(mk.flamme, 'flamme')); furn.add(fences(mk.flamme, Math.min(total, mk.finish + 60))); }
+    else furn.add(fences(Math.max(0, mk.finish - 400), Math.min(total, mk.finish + 60)));
+    furn.add(arch(mk.finish, 'finish'));
+    scene.add(furn); furnRough = demMiss !== miss0; furnAt = performance.now();
+    if (furnRough) { const [ax, az] = posXZ(mk.flamme ?? Math.max(0, mk.finish - 400)), [bx, bz] = posXZ(mk.finish); ensureDem(Math.min(ax, bx) - 60, Math.min(az, bz) - 60, Math.max(ax, bx) + 60, Math.max(az, bz) + 60); }
+  }
+
   // ----- camera follows the rider -----
-  let last = performance.now(), look = null, eyeY = null, raf = 0, camLean = 0; const lane = [0, 0];
+  let frameN = 0; let last = performance.now(), look = null, eyeY = null, raf = 0, camLean = 0, camV = 0; const lane = [0, 0];
   const smoothXZ = d => { let sx = 0, sz = 0; for (const k of [-10, -5, 0, 5, 10]) { const [x, z] = posXZ(d + k); sx += x; sz += z; } return [sx / 5, sz / 5]; };
   function frame(now) {
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.25, (now - last) / 1000); last = now;
     const w = el.clientWidth || 1, h = el.clientHeight || 1;
     if (renderer.domElement.width !== Math.round(w * renderer.getPixelRatio()) || renderer.domElement.height !== Math.round(h * renderer.getPixelRatio())) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
-    camD += o.getMps() * dt; camD += (o.getD() - camD) * Math.min(1, dt * 0.8); camD = Math.max(0, Math.min(total, camD));
+    camV += (o.getMps() - camV) * Math.min(1, dt * 2.2);
+    { const err = o.getD() - camD; if (Math.abs(err) > 80) camD = o.getD(); else camD += camV * dt + err * Math.min(1, dt * 0.6); }
+    camD = Math.max(0, Math.min(total, camD));
     const eye = o.getEye(), back = eye > 3 ? eye * 1.3 : 0;
     let [cx, cz] = smoothXZ(camD - back), [tx, tz] = smoothXZ(camD + (eye > 3 ? 25 + eye : 30));
     { const [ax, az] = smoothXZ(camD - 6), [bx, bz] = smoothXZ(camD + 6), L = Math.hypot(bx - ax, bz - az) || 1, [rx, rz] = smoothXZ(camD);
@@ -868,7 +942,7 @@ export function start(o) {
     eyeY = eyeY == null ? want : eyeY + (want - eyeY) * Math.min(1, dt * 4);
     const ty = eye > 3 ? heightAt(tx, tz) + 1 : heightAt(tx, tz) + eye * 0.85;
     const target = new THREE.Vector3(tx, ty, tz);
-    look = look ? look.lerp(target, Math.min(1, dt * 3)) : target;
+    look = look ? look.lerp(target, Math.min(1, dt * 1.8)) : target;
     camera.position.set(cx, eyeY, cz); camera.lookAt(look);
     { const want = eye <= 3 ? leanFor(smoothXZ, camD, Math.min(14, Math.abs(o.getMps()))) * Math.sign(o.getMps() || 1) : 0;
       camLean += (want - camLean) * Math.min(1, dt * 2.5); camera.rotateZ(camLean); }
@@ -881,6 +955,7 @@ export function start(o) {
     const fwd = new THREE.Vector3(tx - cx, 0, tz - cz).normalize();
     sun.target.position.set(cx + fwd.x * 50, gy, cz + fwd.z * 50); sun.position.copy(sun.target.position).addScaledVector(sunDir, 400);
     updateRiders(dt, cx, cz);
+    if ((frameN = (frameN + 1) % 30) === 0) updateFurniture();
     renderer.render(scene, camera);
   }
   setWeather(o.weather || 'sunny');
@@ -892,6 +967,7 @@ export function start(o) {
       stopped = true; cancelAnimationFrame(raf); clearInterval(streamTimer);
       for (const k of [...tiles.keys()]) dropTile(k);
       for (const m of riderObjs.values()) { scene.remove(m); m.traverse(c => { if (c.material && c.material !== RM.skin) c.material.dispose && c.material.dispose(); }); }
+      if (furn) scene.remove(furn); Object.values(RF).forEach(m => m.dispose()); Object.values(T2).forEach(t => t.dispose());
       Object.values(RM).forEach(m => m.dispose()); Object.values(RG).forEach(g => g.dispose()); grass.geometry.dispose(); grass.material.dispose(); rainGeo.dispose(); rain.material.dispose();
       Object.values(M).forEach(m => m.dispose()); Object.values(T).forEach(t => t.dispose && t.dispose()); Object.values(G).forEach(g => g.dispose());
       renderer.dispose(); try { renderer.forceContextLoss(); } catch (e) {} renderer.domElement.remove();

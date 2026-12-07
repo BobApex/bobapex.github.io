@@ -60,7 +60,9 @@ input[type=text]{width:100%;background:var(--bg);color:var(--text);border:1px so
 .hud .b{font-size:34px;font-weight:700}.hud .u{font-size:13px;opacity:.75;margin-left:3px}
 .hud .s{font-size:14px;opacity:.9}
 .pvbar{display:inline-flex;align-items:center;gap:4px;margin-left:8px;color:var(--muted)}.pvbar button{padding:6px 10px;font-size:16px;min-width:0}
-.hud.tl{top:12px;left:12px}.hud.tc{top:12px;left:50%;transform:translateX(-50%);padding:2px 6px;display:flex;align-items:center;gap:2px}.hud.tc .s{min-width:64px;text-align:center;font-size:13px}.hud.tr{top:12px;right:12px;text-align:right}.hud.rv{top:76px;right:12px;font-size:13px;line-height:1.45;padding:6px 10px;min-width:170px}.hud.rv .me{color:var(--accent,#ff8a3d);font-weight:600}.hud.rv .pos{font-size:15px;font-weight:600;margin-bottom:2px}.hud.rv i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}.hud.bl{bottom:12px;left:12px}.hud.br{bottom:12px;right:12px;padding:4px}
+.hud.tl{top:12px;left:12px}.hud.tc{top:12px;left:50%;transform:translateX(-50%);padding:2px 6px;display:flex;align-items:center;gap:2px}.hud.tc .s{min-width:64px;text-align:center;font-size:13px}.hud.tr{top:12px;right:12px;text-align:right}#oppTbl td{padding:3px 4px}#oppTbl input{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:4px 6px;font:inherit;width:100%}#oppTbl input[type=number]{width:72px}#oppTbl input[type=checkbox]{width:auto}
+.raceres{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45);z-index:5}.raceres[hidden]{display:none}.raceres .box{background:rgba(20,22,28,.92);border-radius:14px;padding:18px 26px;min-width:300px;font-size:16px;line-height:1.6}.raceres h2{margin:0 0 6px;font-size:26px}.raceres .me{color:var(--accent,#ff8a3d);font-weight:600}
+.hud.rv{top:76px;right:12px;font-size:13px;line-height:1.45;padding:6px 10px;min-width:170px}.hud.rv .me{color:var(--accent,#ff8a3d);font-weight:600}.hud.rv .pos{font-size:15px;font-weight:600;margin-bottom:2px}.hud.rv i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}.hud.bl{bottom:12px;left:12px}.hud.br{bottom:12px;right:12px;padding:4px}
 .hud[hidden],.stage .ph[hidden]{display:none}
 .stage .t3d{position:absolute!important;inset:0;width:100%;height:100%}
 .t3d[hidden]{display:none}
@@ -101,7 +103,7 @@ body.immersive .hud .b{font-size:52px}
 </head>
 <body>
 <header>
-  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v27</span></h1>
+  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v28</span></h1>
   <button class="primary" id="btnBike">Connect bike</button>
   <button id="btnHr">Connect HR strap</button>
   <button id="btnScenery">Scenery</button>
@@ -130,6 +132,7 @@ body.immersive .hud .b{font-size:52px}
       <div class="hud tl"><div><span class="b" id="hSpeed">—</span><span class="u">km/h</span></div><div class="s"><span id="hPower">—</span> W · <span id="hCad">—</span> rpm</div></div>
       <div class="hud tc" id="pvHud" hidden><button type="button" data-pv="rew" title="Rewind" aria-label="Rewind">⏪</button><button type="button" data-pv="play" title="Play" aria-label="Play">▶</button><button type="button" data-pv="pause" title="Pause" aria-label="Pause">⏸</button><button type="button" data-pv="ff" title="Fast forward" aria-label="Fast forward">⏩</button><span class="s pvTxt"></span></div>
       <div class="hud rv" id="rvHud" hidden></div>
+      <div class="raceres" id="raceRes" hidden></div>
       <div class="hud tr"><div class="s" id="hTime">0:00</div><div class="s" id="hDist">0.00 km</div><div class="s" id="hHr"></div></div>
       <div class="hud bl" id="hRoute" hidden><div><span class="b" id="hGrade">0.0</span><span class="u">%</span></div><div class="s" id="hTarget"></div></div>
       <div class="hud br"><button id="btnImm" aria-label="Full screen">⤢</button></div>
@@ -219,7 +222,14 @@ body.immersive .hud .b{font-size:52px}
       <span style="color:var(--muted)">Race against:</span>
       <label><input type="checkbox" id="rvGpx" checked> my real ride (GPX times)</label>
       <label><input type="checkbox" id="rvBest" checked> my best ride here</label>
-      <label>Computer riders <select id="rvBots"><option value="0">None</option><option value="easy">3 easy</option><option value="mixed" selected>5 mixed</option><option value="strong">5 strong</option></select></label>
+      <label><input type="checkbox" id="rvBots" checked> computer riders</label>
+      <button type="button" id="btnOpp">Edit opponents</button>
+      <label>Time limit <select id="rvLimit"><option value="0" selected>None (whole route)</option><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option><option value="30">30 min</option><option value="45">45 min</option><option value="60">1 hour</option><option value="90">1½ hours</option></select></label>
+    </div>
+    <div id="oppEd" hidden style="margin-top:8px;border:1px solid var(--line);border-radius:8px;padding:8px">
+      <div class="small" style="margin-bottom:6px">Each computer rider holds roughly their watts, with the same physics as you. Heavier riders climb slower and descend faster; surges are short attacks above their watts.</div>
+      <table id="oppTbl" style="width:100%;border-collapse:collapse;font-size:14px"></table>
+      <div class="row" style="margin-top:6px"><button type="button" id="oppAdd">Add rider</button><button type="button" id="oppReset">Reset to defaults</button></div>
     </div>
     <div class="small" id="rvInfo"></div>
     <div class="small" id="routeInfo"></div>
@@ -617,10 +627,12 @@ const ROUTES = [
 // Route model: pts = [{d (m), e (m)}], resampled every 100 m
 let route = null, rDist = 0, rClimb = 0, rTime = 0, rActive = false, lastTarget = null, rVSpeed = 0;
 let pvRate = 0, pvLevel = 0, pvLast = performance.now();   // route preview (see below)
+let rTickAt = 0, rcShow = 0, rcShowAt = performance.now(), raceMarks = { flamme: null, finish: null }, raceDone = null;
 let rcT = 0, rcAt = performance.now(), rcRate = 0, rcHist = [[0, 0]], rivals = [], rcPreview = false;
-const BOTSETS = { easy: [[95, 'Easy Eddie'], [110, 'Sunday Sue'], [125, 'Steady Steve']],
-  mixed: [[115, 'Sunday Sue'], [140, 'Steady Steve'], [165, 'Club Claire'], [190, 'Racing Raj'], [225, 'Fast Fran']],
-  strong: [[180, 'Club Claire'], [205, 'Racing Raj'], [230, 'Fast Fran'], [255, 'Pro Pete'], [285, 'Climber Kim']] };
+const OPP_DEFAULT = [
+  { on: true, name: 'Steady Steve', w: 140, kg: 80, surge: 5 }, { on: true, name: 'Sunday Sue', w: 146, kg: 70, surge: 6 },
+  { on: true, name: 'Racing Raj', w: 152, kg: 78, surge: 8 }, { on: true, name: 'Fast Fran', w: 158, kg: 68, surge: 7 },
+  { on: true, name: 'Club Claire', w: 165, kg: 74, surge: 6 }];
 const RV_COLS = ['#e74c3c', '#3498db', '#f1c40f', '#9b59b6', '#1abc9c', '#e67e22', '#2ecc71', '#ecf0f1'];
 
 function fromSegs(r) {
@@ -704,7 +716,7 @@ function routeTick(p, bikeKmh) {
   rDist = Math.min(route.total, rDist + v);
   const e1 = eleAt(rDist);
   if (e1 > e0) rClimb += e1 - e0;
-  rTime++; raceAdvance(1, 1);
+  rTime++; rTickAt = performance.now(); raceAdvance(1, 1);
   if (rDist >= route.total) { rActive = false; $('routeInfo').textContent = `Finished ${route.name} in ${fmtT(rTime)}.`; saveBest(true); }
 }
 
@@ -1262,7 +1274,7 @@ function t3Frame(now) {
   const dt = Math.min(0.25, (now - t3Last) / 1000); t3Last = now;
   const v = routeMps();
   t3D += v * dt;
-  t3D += (rDist - t3D) * Math.min(1, dt * 0.8);          // stay locked to the route position
+  t3D += (routeDNow() - t3D) * Math.min(1, dt * 0.8);          // stay locked to the route position
   t3D = Math.max(0, Math.min(route.total, t3D));
   const h = num('t3Cam', 12), back = 4 + h * 1.2;
   const camD = Math.max(0, t3D - back), cam = posAt(camD);
@@ -1304,13 +1316,16 @@ function trackDistAt(tr, t) {
   let lo = 0, hi = tr.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (tr[m][0] < t) lo = m + 1; else hi = m; }
   if (!lo) return tr[0][1]; const a = tr[lo - 1], b = tr[lo]; return a[1] + (b[1] - a[1]) * ((t - a[0]) / ((b[0] - a[0]) || 1));
 }
-function makeBot(P, name, i) {   // simulated rider holding roughly P watts, same physics as you
-  const tr = [[0, 0]], phase = i * 1.7, mass = 78 + (i % 3) * 4;
-  const extend = t => { while (tr[tr.length - 1][0] < t && tr[tr.length - 1][1] < route.total) { const [t0, d0] = tr[tr.length - 1], p = P * (1 + 0.07 * Math.sin(t0 / 41 + phase) + 0.04 * Math.sin(t0 / 13 + phase * 2)); tr.push([t0 + 1, Math.min(route.total, d0 + physicsSpeed(p, gradeAt(d0), mass))]); } };
+function makeBot(o, i) {   // simulated rider holding roughly o.w watts (rider o.kg + 9 kg bike), same physics as you
+  const P = o.w, name = o.name, tr = [[0, 0]], phase = i * 1.7, mass = (+o.kg || 75) + 9, sg = Math.max(0, +o.surge || 0) / 100;
+  const extend = t => { while (tr[tr.length - 1][0] < t && tr[tr.length - 1][1] < route.total) { const [t0, d0] = tr[tr.length - 1];
+    const surge = Math.max(0, Math.sin(t0 / 23 + phase * 3)) ** 6 * sg * 3;   // occasional short attacks
+    const p = P * (1 + 0.05 * Math.sin(t0 / 41 + phase) + 0.03 * Math.sin(t0 / 13 + phase * 2) + surge);
+    tr.push([t0 + 1, Math.min(route.total, d0 + physicsSpeed(p, gradeAt(d0), mass))]); } };
   return { name: `${name} · ${P} W`, short: name, col: RV_COLS[i % RV_COLS.length], distAt: t => { extend(t + 2); return trackDistAt(tr, t); }, timeAt: d => { extend(rcT + 5); return trackTimeAt(tr, d); } };
 }
 function raceReset() {
-  rcT = 0; rcAt = performance.now(); rcRate = 0; rcHist = [[0, rDist]]; rivals = []; rcPreview = false;
+  rcT = 0; rcAt = performance.now(); rcRate = 0; rcShow = 0; rcHist = [[0, rDist]]; rivals = []; rcPreview = false; raceDone = null; raceMarks = { flamme: null, finish: null }; $('raceRes').hidden = true;
   if (!route) return;
   const info = [];
   if (route.times && $('rvGpx').checked) { const tr = route.times; rivals.push({ name: 'You, outdoors (GPX)', short: 'Outdoor you', col: '#ffffff', ghost: true, distAt: t => trackDistAt(tr, t), timeAt: d => trackTimeAt(tr, d) }); }
@@ -1320,16 +1335,52 @@ function raceReset() {
     if (best && best.tr && best.tr.length > 2) { const tr = best.tr; rivals.push({ name: `Your best here (${best.done ? fmtT(Math.round(best.time)) : 'unfinished'})`, short: 'Best you', col: '#ff8a3d', ghost: true, distAt: t => trackDistAt(tr, t), timeAt: d => trackTimeAt(tr, d) }); }
     else info.push('No saved ride on this route yet: finish it once to race your best.');
   }
-  (BOTSETS[$('rvBots').value] || []).forEach(([P, n], i) => rivals.push(makeBot(P, n, i + 2)));
+  if ($('rvBots').checked) oppList().filter(o => o.on && +o.w > 0).forEach((o, i) => rivals.push(makeBot(o, i + 2)));
+  raceMarksInit();
   $('rvInfo').textContent = info.join(' ');
+}
+function raceMarksInit() {   // no time limit: finish at the end of the route, flamme rouge 1 km before
+  if (!route || raceMarks.finish != null) return;
+  if (!(+$('rvLimit').value)) { raceMarks = { finish: route.total, flamme: route.total > 1500 ? route.total - 1000 : null }; }
 }
 function raceAdvance(dt, rate) {
   rcT = Math.max(0, rcT + dt); rcAt = performance.now(); rcRate = rate;
   if (dt > 0 && rDist >= rcHist[rcHist.length - 1][1]) rcHist.push([rcT, rDist]);
   else if (dt < 0) { while (rcHist.length > 1 && rcHist[rcHist.length - 1][0] > rcT) rcHist.pop(); }
   if (rActive && route && rDist >= route.total) saveBest(true);
+  const lim = +$('rvLimit').value * 60;
+  if (route && lim && raceMarks.finish == null && rcT >= lim - 60) {   // a minute out: place the flamme rouge where you'll be at 30 s to go
+    const v = Math.max(3, pvRate ? Math.abs(pvRate) / PV_MULTS[pvLevel] : rVSpeed / 3.6), fl = Math.min(route.total, rDist + v * Math.max(0, lim - 30 - rcT));
+    raceMarks = { flamme: fl < route.total - 50 ? fl : null, finish: Math.min(route.total, fl + 1000) };
+  }
+  if (route && !raceDone && raceMarks.finish != null && rDist >= raceMarks.finish - 0.5 && dt > 0) raceFinish();
 }
-function raceClock() { return rcT + Math.min(1, (performance.now() - rcAt) / 1000) * rcRate; }   // smooth between ticks
+function raceFinish() {
+  const F = raceMarks.finish, h = rcHist, T = trackTimeAt(h, F) ?? rcT;
+  const rows = [{ me: true, t: T }].concat(rivals.map(r => { let t = r.timeAt(F); if (t == null && r.distAt(T + 3600) >= F) t = r.timeAt(F); return { r, t }; }));
+  rows.sort((a, b) => (a.t ?? 1e9) - (b.t ?? 1e9));
+  raceDone = { T, rows, pos: rows.findIndex(x => x.me) + 1 };
+  if (rActive && F >= route.total - 1) { rDist = route.total; saveBest(true); $('routeInfo').textContent = `Finished ${route.name} in ${fmtT(rTime)}.`; }
+  if (rActive) { rActive = false; } pvRate = 0; if (typeof pvUi === 'function') pvUi();
+  const me = rows.find(x => x.me).t;
+  $('raceRes').innerHTML = `<div class="box"><h2>🏁 ${ordinal(raceDone.pos)} of ${rows.length}</h2><div style="color:var(--muted);margin-bottom:8px">Finished in ${fmtT(Math.round(T))}${raceMarks.finish < route.total ? ` at ${(F / 1000).toFixed(2)} km` : ''}</div>` +
+    rows.map((x, i) => `<div class="${x.me ? 'me' : ''}">${i + 1}. ${x.me ? 'You' : x.r.short} <span style="float:right;margin-left:24px">${x.t == null ? 'did not finish' : i === 0 ? fmtT(Math.round(x.t)) : '+' + fmtGap(x.t - rows[0].t).slice(1)}</span></div>`).join('') +
+    `<div class="small" style="margin-top:10px;color:var(--muted)">Tap to close</div></div>`;
+  $('raceRes').hidden = false;
+}
+$('raceRes').addEventListener('click', e => { e.stopPropagation(); $('raceRes').hidden = true; });
+function raceClock() {   // smooth between the once-a-second ticks, without stepping backwards
+  const now = performance.now(), dt = Math.min(0.25, (now - rcShowAt) / 1000), since = (now - rcAt) / 1000; rcShowAt = now;
+  const rate = since < 1.6 ? rcRate : 0, raw = rcT + Math.min(1.05, since) * rate;
+  if (Math.abs(raw - rcShow) > 3 || rate < 0) rcShow = raw; else rcShow = Math.max(rcShow, rcShow + dt * rate + (raw - rcShow) * Math.min(1, dt * 1.5));
+  return raceDone ? raceDone.T : rcShow;
+}
+function routeDNow() {   // where you are right now, estimated between the once-a-second updates
+  if (!route) return 0; const now = performance.now();
+  if (pvRate) return Math.max(0, Math.min(route.total, rDist + pvRate * Math.min(0.3, (now - pvLast) / 1000)));
+  if (rActive && rTickAt) return Math.min(route.total, rDist + (rVSpeed / 3.6) * Math.min(1.05, (now - rTickAt) / 1000));
+  return rDist;
+}
 function saveBest(done) {
   if (!route || rcHist.length < 3 || rcPreview || rcHist[0][1] > 50) return;   // only real rides from the start count
   let old = null; try { old = JSON.parse(localStorage.getItem(bestKey()) || 'null'); } catch (e) {}
@@ -1339,7 +1390,23 @@ function saveBest(done) {
   try { localStorage.setItem(bestKey(), JSON.stringify({ done, time, dist: rDist, tr, when: Date.now() })); } catch (e) {}
 }
 $('btnRouteStop').addEventListener('click', () => saveBest(false));
-['rvGpx', 'rvBest', 'rvBots'].forEach(id => $(id).addEventListener('change', () => { const t = rcT, h = rcHist; raceReset(); rcT = t; rcHist = h; }));
+function rivalsRefresh() { const t = rcT, h = rcHist, mk = raceMarks, dn = raceDone; raceReset(); rcT = t; rcHist = h; if (mk.finish != null && t > 0) raceMarks = mk; raceDone = dn; }
+['rvGpx', 'rvBest', 'rvBots', 'rvLimit'].forEach(id => { try { const v = localStorage.getItem('bikeLive_' + id); if (v != null) { if ($(id).type === 'checkbox') $(id).checked = v === '1'; else $(id).value = v; } } catch (e) {}
+  $(id).addEventListener('change', () => { try { localStorage.setItem('bikeLive_' + id, $(id).type === 'checkbox' ? ($(id).checked ? '1' : '0') : $(id).value); } catch (e) {} if (id === 'rvLimit') { raceMarks = { flamme: null, finish: null }; raceMarksInit(); } else rivalsRefresh(); }); });
+// opponents editor (kept on this iPad)
+function oppList() { try { const l = JSON.parse(localStorage.getItem('bikeLiveOpponents') || 'null'); if (Array.isArray(l)) return l; } catch (e) {} return OPP_DEFAULT.map(o => ({ ...o })); }
+function oppSave(l) { try { localStorage.setItem('bikeLiveOpponents', JSON.stringify(l)); } catch (e) {} rivalsRefresh(); }
+function oppRender() {
+  const l = oppList(), esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  $('oppTbl').innerHTML = '<tr style="color:var(--muted);text-align:left"><td>Race</td><td>Name</td><td>Watts</td><td>Rider kg</td><td>Surges %</td><td></td></tr>' + l.map((o, i) =>
+    `<tr data-i="${i}"><td><input type="checkbox" data-k="on" ${o.on ? 'checked' : ''}></td><td><input type="text" data-k="name" value="${esc(o.name)}" maxlength="24"></td><td><input type="number" data-k="w" min="40" max="500" step="1" value="${o.w}"></td><td><input type="number" data-k="kg" min="35" max="150" step="1" value="${o.kg}"></td><td><input type="number" data-k="surge" min="0" max="30" step="1" value="${o.surge}"></td><td><button type="button" data-del="${i}" title="Remove">✕</button></td></tr>`).join('');
+}
+$('btnOpp').addEventListener('click', () => { $('oppEd').hidden = !$('oppEd').hidden; if (!$('oppEd').hidden) oppRender(); });
+$('oppTbl').addEventListener('change', e => { const tr = e.target.closest('tr[data-i]'); if (!tr) return; const l = oppList(), o = l[+tr.dataset.i], k = e.target.dataset.k;
+  o[k] = k === 'on' ? e.target.checked : k === 'name' ? (e.target.value.trim() || 'Rider') : Math.max(0, +e.target.value || 0); oppSave(l); });
+$('oppTbl').addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (!b) return; const l = oppList(); l.splice(+b.dataset.del, 1); oppSave(l); oppRender(); });
+$('oppAdd').addEventListener('click', () => { const l = oppList(); l.push({ on: true, name: 'Rider ' + (l.length + 1), w: 150, kg: 75, surge: 6 }); oppSave(l); oppRender(); });
+$('oppReset').addEventListener('click', () => { try { localStorage.removeItem('bikeLiveOpponents'); } catch (e) {} rivalsRefresh(); oppRender(); });
 // standings: who's ahead, and by how many seconds
 function raceStandings() {
   if (!route || !rivals.length) return null;
@@ -1359,6 +1426,12 @@ function raceStandings() {
 const fmtGap = g => g == null ? '' : (g >= 0 ? '+' : '−') + (Math.abs(g) >= 60 ? Math.floor(Math.abs(g) / 60) + ':' + String(Math.round(Math.abs(g) % 60)).padStart(2, '0') : Math.round(Math.abs(g)) + ' s');
 const ordinal = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
 function renderRace() {
+  if (raceDone) {
+    const rs = raceDone.rows, i0 = Math.max(0, Math.min(rs.length - 5, raceDone.pos - 3));
+    $('rvHud').innerHTML = `<div class="pos">${ordinal(raceDone.pos)} of ${rs.length}</div><div style="opacity:.9;margin-bottom:2px">🏁 Finished</div>` + rs.slice(i0, i0 + 5).map((x, k) =>
+      `<div class="${x.me ? 'me' : ''}"><i style="background:${x.me ? '#ff8a3d' : x.r.col}"></i>${i0 + k + 1}. ${x.me ? 'You' : x.r.short} <span style="opacity:.8">${x.t == null ? 'DNF' : i0 + k === 0 ? fmtT(Math.round(x.t)) : '+' + fmtGap(x.t - rs[0].t).slice(1)}</span></div>`).join('');
+    $('vRace').textContent = `${ordinal(raceDone.pos)} of ${rs.length}`; $('xRace').textContent = 'Finished'; $('rvHud').hidden = !scKind; return;
+  }
   const st = raceStandings();
   if (!st) { $('rvHud').hidden = true; $('vRace').textContent = '—'; $('xRace').textContent = ''; return; }
   $('vRace').textContent = `${ordinal(st.pos)} of ${st.n}`;
@@ -1366,13 +1439,18 @@ function renderRace() {
   const ag = g => g == null ? '' : fmtGap(Math.abs(g)).slice(1);
   $('xRace').textContent = [ahead && !ahead.me && `${ahead.r.short} ${ag(ahead.gap)} ahead`, behind && !behind.me && `${behind.r.short} ${ag(behind.gap)} behind`].filter(Boolean).join(' · ');
   const i0 = Math.max(0, Math.min(st.rows.length - 5, st.pos - 3)), vis = st.rows.slice(i0, i0 + 5);
-  $('rvHud').innerHTML = `<div class="pos">${ordinal(st.pos)} of ${st.n}</div>` + vis.map((x, k) => x.me ? `<div class="me"><i style="background:#ff8a3d"></i>${i0 + k + 1}. You</div>` :
+  const lim = +$('rvLimit').value * 60, toF = raceMarks.finish != null ? raceMarks.finish - rDist : null;
+  const sub = raceDone ? 'Finished' : toF != null && (raceMarks.flamme != null ? rDist >= raceMarks.flamme : toF <= 1000) ? `🚩 ${toF >= 1000 ? (toF / 1000).toFixed(1) + ' km' : Math.max(0, Math.round(toF)) + ' m'} to go` : lim ? `Time left ${fmtT(Math.max(0, Math.round(lim - rcT)))}` : '';
+  $('rvHud').innerHTML = `<div class="pos">${ordinal(st.pos)} of ${st.n}</div>${sub ? `<div style="opacity:.9;margin-bottom:2px">${sub}</div>` : ''}` + vis.map((x, k) => x.me ? `<div class="me"><i style="background:#ff8a3d"></i>${i0 + k + 1}. You</div>` :
     `<div><i style="background:${x.r.col}"></i>${i0 + k + 1}. ${x.r.short} <span style="opacity:.8">${x.gap == null ? Math.round((x.d - rDist)) + ' m' : fmtGap(x.gap)}</span></div>`).join('');
   $('rvHud').hidden = !scKind;
 }
 setInterval(renderRace, 500);
 // for the 3D scene: where each rival is right now
-function rivalsNow() { if (!route || !rivals.length) return []; const T = raceClock(); return rivals.map((r, i) => ({ id: i, name: r.short, col: r.col, ghost: !!r.ghost, d: r.distAt(T) })); }
+function rivalsNow() {   // riders who have stopped at the end of the route roll off out of sight
+  if (!route || !rivals.length) return []; const T = raceClock();
+  return rivals.map((r, i) => ({ id: i, name: r.short, col: r.col, ghost: !!r.ghost, d: r.distAt(T) })).filter(x => x.d < route.total - 1);
+}
 
 // ---------- Countryside 3D (three.js game engine, countryside.js) ----------
 let c3 = null;
@@ -1388,7 +1466,7 @@ async function c3Start() {
   scKind = 'c3d'; $('c3d').hidden = false;
   const stageMsg = t => { if (t) { $('scPh').hidden = false; scMsg(t); } else $('scPh').hidden = true; };
   try {
-    c3 = mod.start({ el: $('c3d'), geo: route.geo, total: route.total, posAt, getD: () => rDist, getMps: routeMps,
+    c3 = mod.start({ el: $('c3d'), geo: route.geo, total: route.total, posAt, getD: routeDNow, getMps: routeMps, getMarks: () => raceMarks,
       getEye: () => num('c3View', 1.5), quality: $('c3Q').value, getRivals: rivalsNow, weather: $('c3Wx').value, msg: stageMsg, fallbackHeight: () => eleAt(rDist),
       ready: note => { $('scPh').hidden = true; scMsg(`Countryside 3D on ${route.name}. Tap ▶ to preview, or start the route and ride.` + (note || '')); } });
     $('credit').textContent = c3.credit;
@@ -1482,7 +1560,7 @@ function g3Frame(now) {
   if (!g3v || !route) return;
   const C = window.Cesium, dt = Math.min(0.25, (now - g3Last) / 1000); g3Last = now;
   g3D += routeMps() * dt;
-  g3D += (rDist - g3D) * Math.min(1, dt * 0.8);
+  g3D += (routeDNow() - g3D) * Math.min(1, dt * 0.8);
   g3D = Math.max(0, Math.min(route.total, g3D));
   const h = num('g3View', 1.5), back = 3 + h * 1.2, camD = Math.max(0, g3D - back), cam = posAt(camD);
   const alt = g3Ground(posAt(g3D), g3D) - eleAt(g3D) + eleAt(camD) + h + g3Trim;
