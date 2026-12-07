@@ -874,10 +874,24 @@ export function start(o) {
   RF.kite = new THREE.MeshLambertMaterial({ map: T2.kite, side: THREE.DoubleSide }); RF.finish = new THREE.MeshLambertMaterial({ map: T2.finish, side: THREE.DoubleSide });
   RF.line = new THREE.MeshLambertMaterial({ map: (() => { const c = canvas(64, 16), g = c.getContext('2d'); for (let x = 0; x < 16; x++) for (let y = 0; y < 4; y++) { g.fillStyle = (x + y) % 2 ? '#111' : '#f4f4f4'; g.fillRect(x * 4, y * 4, 4, 4); } const t = tex(c, true); t.magFilter = THREE.NearestFilter; return t; })(), polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -10 });
   let furn = null, furnKey = '', furnRough = false, furnAt = 0;
-  function across(d) {   // road centre, direction and width at route distance d
-    const [ax, az] = posXZ(d - 6), [bx, bz] = posXZ(d + 6), L = Math.hypot(bx - ax, bz - az) || 1, dx = (bx - ax) / L, dz = (bz - az) / L, [x, z] = posXZ(d);
-    const r = roadAt(x, z, dx, dz); return { x: r ? r.x : x, z: r ? r.z : z, dx, dz, w: r ? Math.max(4, r.w) : 6 };
+  // the road the route follows, as a smooth centre line: GPS points snapped to the OpenStreetMap road,
+  // with the snap offsets smoothed so the barriers follow the kerb instead of the GPS wobble
+  function centreLine(d0, d1, step) {
+    const st = [];
+    for (let d = d0; d <= d1 + 1e-6; d += step) {
+      const [ax, az] = smoothXZ(d - 8), [bx, bz] = smoothXZ(d + 8), L = Math.hypot(bx - ax, bz - az) || 1, dx = (bx - ax) / L, dz = (bz - az) / L, [x, z] = smoothXZ(d);
+      const r = roadAt(x, z, dx, dz); st.push({ d, x, z, dx, dz, ox: r ? r.x - x : null, oz: r ? r.z - z : null, w: r ? r.w : null });
+    }
+    const known = st.filter(p => p.ox != null);
+    const ws = known.map(p => p.w).sort((a, b) => a - b), w = Math.max(4.5, ws.length ? ws[ws.length >> 1] : 6);
+    for (let i = 0; i < st.length; i++) if (st[i].ox == null) {   // fill gaps from the nearest snapped point
+      let best = null, bd = Infinity; for (const k of known) { const dd = Math.abs(k.d - st[i].d); if (dd < bd) { bd = dd; best = k; } }
+      st[i].ox = best && bd < 60 ? best.ox : 0; st[i].oz = best && bd < 60 ? best.oz : 0;
+    }
+    const W = Math.max(1, Math.round(12 / step));
+    return st.map((p, i) => { let sx = 0, sz = 0, n = 0; for (let k = Math.max(0, i - W); k <= Math.min(st.length - 1, i + W); k++) { sx += st[k].ox; sz += st[k].oz; n++; } return { x: p.x + sx / n, z: p.z + sz / n, dx: p.dx, dz: p.dz, w }; });
   }
+  const across = d => { const c = centreLine(d - 24, d + 24, 4); return c[c.length >> 1]; };
   function arch(d, kind) {
     const a = across(d), g = new THREE.Group(), half = a.w / 2 + 1.2, nx = a.dz, nz = -a.dx;   // left of travel
     const y0 = Math.min(heightAt(a.x + nx * half, a.z + nz * half), heightAt(a.x - nx * half, a.z - nz * half));
@@ -888,18 +902,18 @@ export function start(o) {
       const tri = new THREE.Shape(); tri.moveTo(-0.7, 0); tri.lineTo(0.7, 0); tri.lineTo(0, -1.1); tri.lineTo(-0.7, 0);
       const fl = new THREE.Mesh(new THREE.ShapeGeometry(tri), RF.red); fl.material.side = THREE.DoubleSide; fl.position.set(0, half - 0.75, 0.05); g.add(fl);
     } else {   // finish gantry: posts, banner, chequered line
-      for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.35, 5.6, 0.35), RF.grey); p.position.set(sx * half, 2.8, 0); p.castShadow = true; g.add(p); }
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(half * 2 + 0.4, 1.3, 0.3), [RF.grey, RF.grey, RF.grey, RF.grey, RF.finish, RF.finish]); beam.position.set(0, 5.4, 0); beam.castShadow = true; g.add(beam);
+      for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.45, 7, 0.45), RF.grey); p.position.set(sx * half, 3.5, 0); p.castShadow = true; g.add(p); }
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(half * 2 + 0.6, 2, 0.4), [RF.grey, RF.grey, RF.grey, RF.grey, RF.finish, RF.finish]); beam.position.set(0, 6.2, 0); beam.castShadow = true; g.add(beam);
       const line = new THREE.Mesh(new THREE.PlaneGeometry(a.w, 0.6), RF.line); line.rotation.x = -Math.PI / 2; line.position.set(0, heightAt(a.x, a.z) - y0 + 0.16, 0); line.material.map.repeat.set(a.w / 1.2, 1); g.add(line);
     }
     return g;
   }
   function fences(d0, d1) {   // crowd barriers both sides from the flamme rouge to just past the line
-    const pos = [], uv = [], idx = [];
+    const pos = [], uv = [], idx = [], line = centreLine(d0, d1, 2.5);
     for (const side of [1, -1]) {
       let u = 0, prev = null, base = pos.length / 3, n = 0;
-      for (let d = d0; d <= d1; d += 2.5) {
-        const a = across(d), off = a.w / 2 + 0.9, x = a.x + a.dz * off * side, z = a.z - a.dx * off * side, y = heightAt(x, z);
+      for (const a of line) {
+        const off = a.w / 2 + 0.8, x = a.x + a.dz * off * side, z = a.z - a.dx * off * side, y = heightAt(x, z);
         if (prev) u += Math.hypot(x - prev[0], z - prev[1]) / 2.3; prev = [x, z];
         pos.push(x, y, z, x, y + 1.1, z); uv.push(u, 0, u, 1);
         if (n) { const p = base + (n - 1) * 2; idx.push(p, p + 2, p + 1, p + 1, p + 2, p + 3); } n++;
@@ -908,8 +922,10 @@ export function start(o) {
     const m = new THREE.Mesh(mkGeo(pos, uv, null, idx), RF.fence); m.castShadow = true; return m;
   }
   function updateFurniture() {
-    const mk = o.getMarks ? o.getMarks() : null, key = mk ? `${mk.flamme}|${mk.finish}` : '';
-    if (key === furnKey && !(furnRough && performance.now() - furnAt > 3000)) return;   // rebuild only if built before its terrain had loaded
+    let mk = o.getMarks ? o.getMarks() : null;
+    if (mk && mk.finish != null && camD < (mk.flamme ?? mk.finish - 400) - 1300) mk = null;   // not on the run-in yet
+    const key = mk ? `${mk.flamme}|${mk.finish}|${chunkState.join('')}` : '';
+    if (key === furnKey && !(furnRough && performance.now() - furnAt > 3000)) return;   // rebuild when map data arrives or terrain was missing
     if (furn) { scene.remove(furn); furn.traverse(c => { if (c.geometry) c.geometry.dispose(); }); furn = null; }
     furnKey = key; if (!mk || mk.finish == null) return;
     const miss0 = demMiss;
