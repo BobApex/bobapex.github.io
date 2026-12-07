@@ -48,6 +48,7 @@ input[type=text]{width:100%;background:var(--bg);color:var(--text);border:1px so
 #t-target.flash{animation:fl .9s ease 2}
 @keyframes fl{50%{background:#3a2a10}}
 .cue{font-size:15px;font-weight:600}
+.tri{display:inline-flex;align-items:center;justify-content:center;min-width:24px;transition:all .3s}.tri svg{display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}.hudtri{position:absolute;left:calc(100% + 12px);bottom:6px}
 .cue.up{color:var(--hr)}.cue.down{color:var(--cad)}.cue.ok{color:var(--ok)}
 #profile{height:170px;margin-top:10px}
 .scenery{margin-bottom:10px}
@@ -103,7 +104,7 @@ body.immersive .hud .b{font-size:52px}
 </head>
 <body>
 <header>
-  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v29</span></h1>
+  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v30</span></h1>
   <button class="primary" id="btnBike">Connect bike</button>
   <button id="btnHr">Connect HR strap</button>
   <button id="btnScenery">Scenery</button>
@@ -134,7 +135,7 @@ body.immersive .hud .b{font-size:52px}
       <div class="hud rv" id="rvHud" hidden></div>
       <div class="raceres" id="raceRes" hidden></div>
       <div class="hud tr"><div class="s" id="hTime">0:00</div><div class="s" id="hDist">0.00 km</div><div class="s" id="hHr"></div></div>
-      <div class="hud bl" id="hRoute" hidden><div><span class="b" id="hGrade">0.0</span><span class="u">%</span></div><div class="s" id="hTarget"></div></div>
+      <div class="hud bl" id="hRoute" hidden><div id="hTri" class="tri hudtri"></div><div><span class="b" id="hGrade">0.0</span><span class="u">%</span></div><div class="s" id="hTarget"></div></div>
       <div class="hud br"><button id="btnImm" aria-label="Full screen">⤢</button></div>
       <div class="credit" id="credit"></div>
     </div>
@@ -234,7 +235,7 @@ body.immersive .hud .b{font-size:52px}
     <div class="small" id="rvInfo"></div>
     <div class="small" id="routeInfo"></div>
     <div class="rgrid">
-      <div class="tile" id="t-target"><div class="label">Target level</div><div class="val"><span id="vTarget">—</span></div><div class="cue" id="vCue"></div></div>
+      <div class="tile" id="t-target"><div class="label">Target level</div><div class="val" style="display:flex;align-items:center;gap:12px"><span id="vTarget">—</span><span id="vTri" class="tri"></span></div><div class="cue" id="vCue"></div></div>
       <div class="tile"><div class="label">Gradient</div><div class="val"><span id="vGrade">—</span><span class="unit">%</span></div><div class="sub" id="xNext"></div></div>
       <div class="tile"><div class="label">Route distance</div><div class="val"><span id="vRDist">0.00</span><span class="unit">km</span></div><div class="sub" id="xRDist"></div></div>
       <div class="tile"><div class="label">Climbed</div><div class="val"><span id="vClimb">0</span><span class="unit">m</span></div><div class="sub" id="xClimb"></div></div>
@@ -720,6 +721,13 @@ function routeTick(p, bikeKmh) {
   if (rDist >= route.total) { rActive = false; $('routeInfo').textContent = `Finished ${route.name} in ${fmtT(rTime)}.`; saveBest(true); }
 }
 
+// dial below target: red triangle pointing up; above: blue pointing down; bigger the further off
+function dialTriangle(diff, max) {
+  if (!diff) return '';
+  const k = Math.min(1, Math.abs(diff) / 10), sz = Math.round(max * (0.3 + 0.7 * k)), up = diff > 0;
+  const pts = up ? `${sz / 2},2 ${sz - 2},${sz - 2} 2,${sz - 2}` : `2,2 ${sz - 2},2 ${sz / 2},${sz - 2}`;
+  return `<svg width="${sz}" height="${sz}" viewBox="0 0 ${sz} ${sz}" aria-label="${up ? 'Turn the dial up' : 'Turn the dial down'} ${Math.abs(diff)}"><polygon points="${pts}" fill="${up ? '#e53935' : '#1e88e5'}" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+}
 function renderRoute() {
   if (!route) return;
   const g = gradeAt(rDist), tgt = targetLevel(g), act = M.resistance.v;
@@ -732,6 +740,7 @@ function renderRoute() {
   else if (Math.abs(tgt - act) <= 1) { cue.className = 'cue ok'; cue.textContent = `On target (dial ${act})`; }
   else if (tgt > act) { cue.className = 'cue up'; cue.textContent = `Turn up ${tgt - act} (dial ${act})`; }
   else { cue.className = 'cue down'; cue.textContent = `Ease off ${act - tgt} (dial ${act})`; }
+  $('vTri').innerHTML = dialTriangle(act == null ? 0 : tgt - act, 56);
   // next gradient change of >= 1%
   let nx = '';
   for (let d = Math.ceil(rDist / 100) * 100; d < route.total; d += 100) {
@@ -1641,7 +1650,7 @@ function sceneryTick() {
   $('hDist').textContent = ((rActive || rDist ? rDist : distInt) / 1000).toFixed(2) + ' km';
   $('hHr').textContent = M.hr.v != null ? Math.round(M.hr.v) + ' bpm' : '';
   $('hRoute').hidden = !route;
-  if (route) { const g = gradeAt(rDist); $('hGrade').textContent = g.toFixed(1); $('hTarget').textContent = `Target ${targetLevel(g)} · ${$('vCue').textContent}`; }
+  if (route) { const g = gradeAt(rDist); $('hGrade').textContent = g.toFixed(1); $('hTarget').textContent = `Target ${targetLevel(g)} · ${$('vCue').textContent}`; const act = M.resistance.v; $('hTri').innerHTML = dialTriangle(act == null ? 0 : targetLevel(g) - act, 72); }
 }
 setInterval(sceneryTick, 250);
 
