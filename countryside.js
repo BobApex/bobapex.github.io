@@ -181,7 +181,7 @@ export function start(o) {
   let stopped = false;
 
   // ----- renderer, scene, sky -----
-  const renderer = new THREE.WebGLRenderer({ antialias: q !== 'fast', powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ antialias: q !== 'fast', powerPreference: 'high-performance', stencil: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q === 'high' ? 2 : q === 'fast' ? 1 : 1.5));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
@@ -779,6 +779,19 @@ export function start(o) {
     b.add(new THREE.CylinderGeometry(0.025, 0.025, 0.1, 10), new THREE.Matrix4().makeRotationX(Math.PI / 2), '#9aa0a8');
     const g = b.done(); g.rotateY(Math.PI / 2); return g;
   })();
+  // Planar shadows: each rider's meshes squashed onto the ground along the sun direction.
+  // The stencil makes overlapping parts darken only once, like a real shadow.
+  const shadowLayer = new THREE.Group(); scene.add(shadowLayer);
+  const shMat = op => new THREE.MeshBasicMaterial({ color: 0x0a1405, transparent: true, opacity: op, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
+    stencilWrite: true, stencilRef: 0, stencilFunc: THREE.EqualStencilFunc, stencilZPass: THREE.IncrementStencilOp, fog: true });
+  const SH = shMat(0.55), SHG = shMat(0.25), shM = new THREE.Matrix4();
+  function planarShadow(g) {
+    const u = g.userData; if (!u.shadows) return;
+    const lx = sunDir.x, ly = Math.max(0.28, sunDir.y), lz = sunDir.z, y0 = g.position.y + 0.03;   // plane y = y0, light direction towards the sun
+    shM.set(ly, -lx, 0, lx * y0,  0, 0, 0, ly * y0,  0, -lz, ly, lz * y0,  0, 0, 0, ly);
+    g.updateMatrixWorld(true);
+    for (const [src, sm] of u.shadows) { sm.matrix.multiplyMatrices(shM, src.matrixWorld); sm.visible = g.visible && src.visible; }
+  }
   function makeRider(col, ghost, seed) {
     const r = rng(seed * 7 + 3), g = new THREE.Group(), M2 = ghost ? RMg : RM, jersey = new THREE.Color(col), dark = jersey.clone().multiplyScalar(0.35);
     const skinTones = ['#e0ac8a', '#c98e6b', '#a8704f', '#8a5a3c', '#f1c3a1'], skin = skinTones[Math.floor(r() * skinTones.length)];
@@ -815,8 +828,9 @@ export function start(o) {
     const legs = [-1, 1].map(sx => ({ sx, thigh: new THREE.Mesh(RG.limb, M2.shorts), shin: new THREE.Mesh(RG.limb, M2.skin), shoe: new THREE.Mesh(RG.shoe, M2.shoe), crank: new THREE.Mesh(RG.crank, M2.crank) }));
     const rig = new THREE.Group(); rig.add(body); g.add(frame, wr, wf, rig);
     for (const L of legs) { L.shin.material = M2.skin; g.add(L.thigh, L.shin, L.shoe, L.crank); }
-    g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    g.userData = { wheels: [wr, wf], legs, hip, bb: P.bb, rig, sway: r() * 6 };
+    g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
+    const shadows = []; g.traverse(o => { if (o.isMesh) { const sm = new THREE.Mesh(o.geometry, ghost ? SHG : SH); sm.matrixAutoUpdate = false; sm.frustumCulled = false; sm.renderOrder = 1; shadowLayer.add(sm); shadows.push([o, sm]); } });
+    g.userData = { wheels: [wr, wf], legs, hip, bb: P.bb, rig, sway: r() * 6, shadows };
     return g;
   }
   const _f = new THREE.Vector3(), _h = new THREE.Vector3(), _k = new THREE.Vector3(), _d = new THREE.Vector3(), _n = new THREE.Vector3(), _c = new THREE.Vector3();
@@ -889,16 +903,17 @@ export function start(o) {
       if (rv.d < 0) { x += dx * rv.d; z += dz * rv.d; }   // on the start grid, behind the line
       const [ox, oz] = laneOffset(x, z, dx, dz); x += ox; z += oz;
       const side = ((k % 4) - 1.5) * 0.65 + (Math.floor(k / 4) % 2) * 0.3; x += dz * side; z -= dx * side;   // spread across the lane
-      if (Math.hypot(x - camX, z - camZ) > 700) { const m0 = riderObjs.get(rv.id); if (m0) m0.visible = false; return; }
+      if (Math.hypot(x - camX, z - camZ) > 700) { const m0 = riderObjs.get(rv.id); if (m0) { m0.visible = false; planarShadow(m0); } return; }
       let m = riderObjs.get(rv.id); if (!m) { m = makeRider(rv.col, rv.ghost, rv.id + 1); scene.add(m); riderObjs.set(rv.id, m); }
       seen.add(rv.id); m.visible = true;
       const u = m.userData, v = u.lastD == null || dt <= 0 ? 0 : Math.max(0, Math.min(25, (rv.d - u.lastD) / dt));
       u.v = u.v == null ? v : u.v + (v - u.v) * Math.min(1, dt * 2); u.lastD = rv.d;
       const lean = leanFor(posXZ, rv.d, Math.min(14, u.v)); u.lean = (u.lean || 0) + (lean - (u.lean || 0)) * Math.min(1, dt * 3);
       m.position.set(x, heightAt(x, z), z); m.rotation.set(0, Math.atan2(dx, dz), -u.lean);
-      poseRider(m, rv.d);
+      poseRider(m, rv.d); planarShadow(m);
     });
-    for (const [id, m] of riderObjs) if (!seen.has(id)) m.visible = false;
+    for (const [id, m] of riderObjs) if (!seen.has(id)) { m.visible = false; planarShadow(m); }
+    const sunK = Math.max(0, Math.min(1, (sun.intensity - 0.35) / 1.6)); SH.opacity = 0.55 * sunK; SHG.opacity = 0.25 * sunK; shadowLayer.visible = sunK > 0.02;   // weaker sun, fainter shadows
   }
 
   // ----- race furniture: flamme rouge (1 km to go), barriers, finish gantry -----
