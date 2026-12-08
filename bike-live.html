@@ -63,6 +63,7 @@ input[type=text]{width:100%;background:var(--bg);color:var(--text);border:1px so
 .pvbar{display:inline-flex;align-items:center;gap:4px;margin-left:8px;color:var(--muted)}.pvbar button{padding:6px 10px;font-size:16px;min-width:0}
 .hud.tl{top:12px;left:12px}.hud.tc{top:12px;left:50%;transform:translateX(-50%);padding:2px 6px;display:flex;align-items:center;gap:2px}.hud.tc .s{min-width:64px;text-align:center;font-size:13px}.hud.tr{top:12px;right:12px;text-align:right}#oppTbl td{padding:3px 4px}#oppTbl input{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:4px 6px;font:inherit;width:100%}#oppTbl input[type=number]{width:72px}#oppTbl input[type=checkbox]{width:auto}
 .raceres{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45);z-index:5}.raceres[hidden]{display:none}.raceres .box{background:rgba(20,22,28,.92);border-radius:14px;padding:18px 26px;min-width:300px;font-size:16px;line-height:1.6}.raceres h2{margin:0 0 6px;font-size:26px}.raceres .me{color:var(--accent,#ff8a3d);font-weight:600}
+.draft[hidden]{display:none}.draft{display:flex;align-items:center;gap:6px;font-size:13px;margin-top:4px;color:#bfe3ff}.draft .dbar{width:70px;height:7px;border-radius:4px;background:rgba(255,255,255,.18);overflow:hidden}.draft i{display:block;height:100%;width:0;background:linear-gradient(90deg,#7fd3ff,#3db8ff);transition:width .5s}
 .hud.rv{top:76px;right:12px;font-size:13px;line-height:1.45;padding:6px 10px;min-width:170px}.hud.rv .me{color:var(--accent,#ff8a3d);font-weight:600}.hud.rv .pos{font-size:15px;font-weight:600;margin-bottom:2px}.hud.rv i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}.hud.bl{bottom:12px;left:12px}.hud.br{bottom:12px;right:12px;padding:4px}
 .hud[hidden],.stage .ph[hidden]{display:none}
 .stage .t3d{position:absolute!important;inset:0;width:100%;height:100%}
@@ -93,6 +94,21 @@ input[type=text]{width:100%;background:var(--bg);color:var(--text);border:1px so
 .scctl input[type=number]{width:64px}
 .scctl label{font-size:13px;color:var(--muted)}
 #scInfo{font-size:12px;color:var(--muted);margin-top:4px}
+#setup{max-width:980px;margin:0 auto;padding:16px 16px 60px}
+#setup .sx-head{display:flex;align-items:baseline;gap:12px;margin:4px 0 12px}#setup .sx-head h1{margin:0}
+.sx-card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:12px}
+.sx-card h2{margin:0 0 10px;font-size:18px;font-weight:650}.sx-card h2 .n{display:inline-flex;width:26px;height:26px;border-radius:50%;background:var(--power);color:#111;align-items:center;justify-content:center;font-size:15px;margin-right:8px}
+.sx-card .bar{padding:8px 0 0}.sx-row[hidden]{display:none!important}
+#setup select,#setup input[type=text],#setup input[type=number],#setup input[type=password]{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit}
+#setup input[type=file]{color:var(--muted)}#setup label{display:inline-flex;align-items:center;gap:6px}.sx-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.mode{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:4px;padding:14px;border-radius:12px;border:2px solid var(--line);background:var(--bg);min-height:96px}
+.mode b{font-size:17px}.mode span{color:var(--muted);font-size:14px;line-height:1.35}.mode.on{border-color:var(--power);box-shadow:0 0 0 2px rgba(255,138,61,.25)}
+#sxRoute{margin-top:12px}#setup .scctl #btnScLoad,#setup .scctl #btnScClear{display:none}
+.sx-go{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:16px}.sx-go .primary{font-size:20px;padding:14px 28px;border-radius:12px}
+#sxMsg{color:var(--warn);font-size:15px}
+body.view-setup header,body.view-setup main,body.view-setup>.bar{display:none!important}body:not(.view-setup) #setup{display:none}
+#btnMenu{font-size:15px;padding:6px 10px}body:not(.immersive) #btnMenu{display:none}body.immersive #btnImm{display:none}
 body.immersive header,body.immersive .bar,body.immersive .banner,body.immersive main>:not(#scenery),body.immersive .scctl,body.immersive #scInfo{display:none!important}
 body.immersive main{padding:0;max-width:none}
 @supports (-webkit-touch-callout:none){select,input,textarea{font-size:16px!important}}   /* stops iPad zooming in when a control is tapped */
@@ -102,11 +118,31 @@ body.immersive .hud .b{font-size:52px}
 @media (max-width:420px){.big .val{font-size:56px}.val{font-size:32px}}
 </style>
 </head>
-<body>
+<body class="view-setup">
+<div id="setup">
+  <div class="sx-head"><h1>Bike Live</h1><span class="small" style="color:var(--muted)" id="sxVer"></span></div>
+  <div id="sxBanner"></div>
+  <section class="sx-card" id="sxBike"><h2><span class="n">1</span>Your bike</h2><div class="sx-row" id="sxBikeBtns"></div></section>
+  <section class="sx-card"><h2><span class="n">2</span>What do you want to ride?</h2>
+    <div class="modes">
+      <button type="button" class="mode" data-mode="gpx"><b>🗺️ A GPX route</b><span>Ride and race a real route from a GPX file, with 3D scenery along the actual roads.</span></button>
+      <button type="button" class="mode" data-mode="climb"><b>⛰️ A famous climb</b><span>Box Hill, Alpe d'Huez or Mont Ventoux, with a ride video as scenery.</span></button>
+      <button type="button" class="mode" data-mode="video"><b>🎬 A ride video</b><span>Free ride to a YouTube link, a video link or a video file. The video follows your speed.</span></button>
+      <button type="button" class="mode" data-mode="free"><b>📊 Just the numbers</b><span>No scenery: power, cadence, heart rate and charts.</span></button>
+    </div>
+    <div id="sxRoute"></div>
+  </section>
+  <section class="sx-card" id="sxScenery"><h2><span class="n">3</span>Scenery</h2></section>
+  <section class="sx-card" id="sxRace"><h2><span class="n">4</span>Race</h2>
+    <details id="sxAdv" style="margin-top:10px"><summary style="cursor:pointer;color:var(--muted)">Resistance and physics settings</summary><div id="sxAdvBody" style="margin-top:8px"></div></details>
+  </section>
+  <div class="sx-go"><button class="primary" id="btnGo">Start riding ▶</button><button id="btnEnd" hidden>End ride</button><button id="btnDash">Dashboard</button><span id="sxMsg"></span></div>
+</div>
 <header>
-  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v30</span></h1>
+  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v31</span></h1>
   <button class="primary" id="btnBike">Connect bike</button>
   <button id="btnHr">Connect HR strap</button>
+  <button class="primary" id="btnSetup">◀ Setup</button>
   <button id="btnScenery">Scenery</button>
   <button id="btnRoute">Route</button>
   <button id="btnDemo">Demo</button>
@@ -130,13 +166,13 @@ body.immersive .hud .b{font-size:52px}
       <img class="svimg" id="sv1" alt=""><img class="svimg" id="sv2" alt="">
       <div class="svbadge" id="svBadge" hidden></div>
       <div class="ph" id="scPh">Choose some scenery below: paste a YouTube link, an open-licence video link (e.g. Wikimedia Commons), or pick a video file.</div>
-      <div class="hud tl"><div><span class="b" id="hSpeed">—</span><span class="u">km/h</span></div><div class="s"><span id="hPower">—</span> W · <span id="hCad">—</span> rpm</div></div>
+      <div class="hud tl"><div><span class="b" id="hSpeed">—</span><span class="u">km/h</span></div><div class="s"><span id="hPower">—</span> W · <span id="hCad">—</span> rpm</div><div class="draft" id="hDraft" hidden><span class="dbar"><i id="hDraftBar"></i></span><span id="hDraftTxt"></span></div></div>
       <div class="hud tc" id="pvHud" hidden><button type="button" data-pv="rew" title="Rewind" aria-label="Rewind">⏪</button><button type="button" data-pv="play" title="Play" aria-label="Play">▶</button><button type="button" data-pv="pause" title="Pause" aria-label="Pause">⏸</button><button type="button" data-pv="ff" title="Fast forward" aria-label="Fast forward">⏩</button><span class="s pvTxt"></span></div>
       <div class="hud rv" id="rvHud" hidden></div>
       <div class="raceres" id="raceRes" hidden></div>
       <div class="hud tr"><div class="s" id="hTime">0:00</div><div class="s" id="hDist">0.00 km</div><div class="s" id="hHr"></div></div>
       <div class="hud bl" id="hRoute" hidden><div id="hTri" class="tri hudtri"></div><div><span class="b" id="hGrade">0.0</span><span class="u">%</span></div><div class="s" id="hTarget"></div></div>
-      <div class="hud br"><button id="btnImm" aria-label="Full screen">⤢</button></div>
+      <div class="hud br"><button id="btnMenu" aria-label="Menu">☰ Menu</button><button id="btnImm" aria-label="Full screen">⤢</button></div>
       <div class="credit" id="credit"></div>
     </div>
     <div class="scctl">
@@ -217,6 +253,7 @@ body.immersive .hud .b{font-size:52px}
       <label>Flat level <input type="number" id="optFlat" min="1" max="32" value="6"></label>
       <label>Levels per 1% <input type="number" id="optPer" min="0" max="5" step="0.5" value="2"></label>
       <label>Rider + bike kg <input type="number" id="optMass" min="40" max="160" value="85"></label>
+      <label>Gear effect <input type="number" id="optGear" min="0" max="15" step="1" value="6"> % per level</label>
       <label>Speed <select id="optSpeed"><option value="physics">Physics (power &amp; gradient)</option><option value="bike">Bike (cadence)</option></select></label>
     </div>
     <div class="row" style="margin-top:8px" id="rvRow">
@@ -596,9 +633,9 @@ setInterval(() => {
   if (M.hr.v != null && now - M.hr.t > 10000) { M.hr.v = null; M.hr.rank = 99; }
   if (!running) return;
   const p = M.power.v || 0, c = M.cadence.v || 0, s = M.speed.v || 0, h = M.hr.v;
+  routeTick(p, s, c > 0 || p > 0);   // every second: you can coast and slow down when you stop pedalling
   if (c > 0 || p > 0) {
     active++; distInt += s / 3.6; energyJ += Math.max(0, p);
-    routeTick(p, s);
     st.sumP += p; st.nP++; st.maxP = Math.max(st.maxP, p);
     st.sumC += c; st.nC++; st.maxC = Math.max(st.maxC, c);
     st.maxS = Math.max(st.maxS, s);
@@ -631,10 +668,13 @@ let pvRate = 0, pvLevel = 0, pvLast = performance.now();   // route preview (see
 let rTickAt = 0, rcShow = 0, rcShowAt = performance.now(), raceMarks = { flamme: null, finish: null }, raceDone = null;
 let rcT = 0, rcAt = performance.now(), rcRate = 0, rcHist = [[0, 0]], rivals = [], rcPreview = false;
 const OPP_DEFAULT = [
-  { on: true, name: 'Steady Steve', w: 140, kg: 80, surge: 5 }, { on: true, name: 'Sunday Sue', w: 146, kg: 70, surge: 6 },
+  { on: true, name: 'Pedal Pete', w: 166, kg: 72, surge: 8 }, { on: true, name: 'Keen Keith', w: 141, kg: 82, surge: 4 },
+  { on: true, name: 'Iron Ian', w: 160, kg: 77, surge: 6 }, { on: true, name: 'Breakaway Bob', w: 155, kg: 86, surge: 9 },
+  { on: true, name: 'Lively Liv', w: 149, kg: 61, surge: 8 }, { on: true, name: 'Victory Vicky', w: 163, kg: 65, surge: 7 },
+  { on: true, name: 'Steady Steve', w: 140, kg: 80, surge: 3 }, { on: true, name: 'Sunday Sue', w: 146, kg: 70, surge: 5 },
   { on: true, name: 'Racing Raj', w: 152, kg: 78, surge: 8 }, { on: true, name: 'Fast Fran', w: 158, kg: 68, surge: 7 },
-  { on: true, name: 'Club Claire', w: 165, kg: 74, surge: 6 }];
-const RV_COLS = ['#e74c3c', '#3498db', '#f1c40f', '#9b59b6', '#1abc9c', '#e67e22', '#2ecc71', '#ecf0f1'];
+  { on: true, name: 'Club Claire', w: 165, kg: 74, surge: 6 }, { on: true, name: 'Climber Kim', w: 144, kg: 57, surge: 6 }];
+const RV_COLS = ['#e53935', '#1e88e5', '#fdd835', '#8e24aa', '#00acc1', '#fb8c00', '#43a047', '#f5f5f5', '#d81b60', '#3949ab', '#6d4c41', '#c0ca33', '#00897b', '#5e35b1'];
 
 function fromSegs(r) {
   const pts = [{ d: 0, e: r.start }]; let d = 0, e = r.start;
@@ -699,8 +739,8 @@ const num = (id, def) => { const v = parseFloat($(id).value); return Number.isFi
 function targetLevel(g) { return Math.max(1, Math.min(32, Math.round(num('optFlat', 6) + num('optPer', 2) * g))); }
 
 // steady-state speed from power on a gradient (simple road model)
-function physicsSpeed(P, gPct, mass) {
-  const g = 9.81, th = Math.atan(gPct / 100), Crr = 0.005, CdA = 0.32, rho = 1.225;
+function physicsSpeed(P, gPct, mass, dragF = 1) {   // dragF < 1 when slipstreaming
+  const g = 9.81, th = Math.atan(gPct / 100), Crr = 0.005, CdA = 0.32 * dragF, rho = 1.225;
   const F = v => v * (mass * g * (Math.sin(th) + Crr * Math.cos(th)) + 0.5 * rho * CdA * v * v) - P;
   let lo = 0, hi = 25; // m/s, capped at 90 km/h
   if (F(hi) < 0) return hi;
@@ -708,16 +748,34 @@ function physicsSpeed(P, gPct, mass) {
   return lo;
 }
 
-function routeTick(p, bikeKmh) {
+// slipstream: saving in air drag from riding close behind someone (about a third right on a wheel, fading by ~15 m)
+function draftSaving(gap) { return gap < 0.3 || gap > 20 ? 0 : 0.35 * Math.exp(-Math.max(0, gap - 0.8) / 6); }
+let myDraft = 0, myV = 0;
+function routeTick(p, bikeKmh, pedalling) {
   if (!rActive || !route) return;
-  const g = gradeAt(rDist);
-  const v = $('optSpeed').value === 'bike' ? bikeKmh / 3.6 : physicsSpeed(Math.max(0, p), g, num('optMass', 85));
+  const g = gradeAt(rDist), mass = num('optMass', 85);
+  // slipstream behind the nearest computer rider just ahead
+  myDraft = 0; for (const r of rivals) if (r.bot) { const d = r.distAt(rcT); myDraft = Math.max(myDraft, draftSaving(d - rDist - 1.8)); }
+  let vT;
+  if ($('optSpeed').value === 'bike') vT = bikeKmh / 3.6;
+  else {
+    // the dial works like a gear: above the level the slope calls for is a bigger gear (faster), below is smaller (slower)
+    const act = M.resistance.v, tgt = targetLevel(g), step = num('optGear', 6) / 100;
+    const gear = act == null || !pedalling ? 1 : Math.max(0.55, Math.min(1.8, Math.pow(1 + step, act - tgt)));
+    vT = Math.max(physicsSpeed(pedalling ? Math.max(0, p) : 0, g, mass, 1 - myDraft) * gear, physicsSpeed(0, g, mass, 1 - myDraft));   // never slower than freewheeling
+  }
+  // momentum: pick up speed over a few seconds, slow down gradually
+  myV += (vT - myV) * (vT > myV ? 0.22 : 0.3);
+  if (myV < 0.15 && !pedalling) myV = 0;
+  const v = myV;
   rVSpeed = v * 3.6;
+  if (!pedalling && v < 0.3) return;   // stopped: the race clock waits
   const e0 = eleAt(rDist);
   rDist = Math.min(route.total, rDist + v);
   const e1 = eleAt(rDist);
   if (e1 > e0) rClimb += e1 - e0;
   rTime++; rTickAt = performance.now(); raceAdvance(1, 1);
+  $('xVSpeed').textContent = myDraft > 0.02 ? `slipstream −${Math.round(myDraft * 100)}% drag` : '';
   if (rDist >= route.total) { rActive = false; $('routeInfo').textContent = `Finished ${route.name} in ${fmtT(rTime)}.`; saveBest(true); }
 }
 
@@ -792,7 +850,7 @@ $('routeSel').innerHTML = ROUTES.map(r => `<option value="${r.id}">${r.name}</op
 $('routeSel').onchange = () => loadRoute(fromSegs(ROUTES.find(r => r.id === $('routeSel').value)));
 $('gpxFile').onchange = async ev => {
   const f = ev.target.files[0]; if (!f) return;
-  try { loadRoute(parseGPX(await f.text(), f.name.replace(/\.gpx$/i, ''))); }
+  try { const text = await f.text(), name = f.name.replace(/\.gpx$/i, ''); loadRoute(parseGPX(text, name)); gpxRemember(name, text); }
   catch (e) { $('routeInfo').textContent = 'Could not read GPX: ' + errText(e); }
 };
 $('btnRoute').onclick = () => { const pnl = $('routePanel'); pnl.hidden = !pnl.hidden; if (!pnl.hidden) { if (!route) $('routeSel').onchange(); else renderRoute(); } };
@@ -1325,15 +1383,41 @@ function trackDistAt(tr, t) {
   let lo = 0, hi = tr.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (tr[m][0] < t) lo = m + 1; else hi = m; }
   if (!lo) return tr[0][1]; const a = tr[lo - 1], b = tr[lo]; return a[1] + (b[1] - a[1]) * ((t - a[0]) / ((b[0] - a[0]) || 1));
 }
-function makeBot(o, i) {   // simulated rider holding roughly o.w watts (rider o.kg + 9 kg bike), same physics as you
-  const P = o.w, name = o.name, tr = [[0, 0]], phase = i * 1.7, mass = (+o.kg || 75) + 9, sg = Math.max(0, +o.surge || 0) / 100;
-  const extend = t => { while (tr[tr.length - 1][0] < t && tr[tr.length - 1][1] < route.total) { const [t0, d0] = tr[tr.length - 1];
-    const surge = Math.max(0, Math.sin(t0 / 23 + phase * 3)) ** 6 * sg * 3;   // occasional short attacks
-    const p = P * (1 + 0.05 * Math.sin(t0 / 41 + phase) + 0.03 * Math.sin(t0 / 13 + phase * 2) + surge);
-    tr.push([t0 + 1, Math.min(route.total, d0 + physicsSpeed(p, gradeAt(d0), mass))]); } };
-  return { name: `${name} · ${P} W`, short: name, col: RV_COLS[i % RV_COLS.length], distAt: t => { extend(t + 2); return trackDistAt(tr, t); }, timeAt: d => { extend(rcT + 5); return trackTimeAt(tr, d); } };
+let botPack = null;
+function makePack(list) {
+  const bots = list.map((o, i) => ({ o, i, P: +o.w, mass: (+o.kg || 75) + 9, sg: Math.max(0, +o.surge || 0) / 100, phase: (i + 2) * 1.7,
+    react: 0.6 + ((i * 37) % 10) / 6, d: -1.8 - 1.4 * Math.floor(i / 4) - 0.15 * (i % 4), v: 0, hist: [] }));   // lined up just behind you on the start line
+  bots.forEach(b => b.hist.push([0, b.d]));
+  const pack = { bots, t: 0 };
+  pack.step = () => {
+    const t = pack.t, myD = t <= rcT ? trackDistAt(rcHist, t) : null;
+    const ds = bots.map(b => b.d);
+    for (const b of bots) {
+      if (b.d >= route.total) { b.v = 0; continue; }
+      let dr = 0;
+      for (let k = 0; k < bots.length; k++) if (bots[k] !== b) dr = Math.max(dr, draftSaving(ds[k] - b.d - 1.8));
+      if (myD != null) dr = Math.max(dr, draftSaving(myD - b.d - 1.8));
+      const surge = Math.max(0, Math.sin(t / 23 + b.phase * 3)) ** 6 * b.sg * 3;
+      const ramp = t < b.react ? 0 : Math.min(1, 0.35 + (t - b.react) * 0.08);   // clip in, then wind it up over ~8 s
+      const P = b.P * ramp * (1 + 0.05 * Math.sin(t / 41 + b.phase) + 0.03 * Math.sin(t / 13 + b.phase * 2) + surge);
+      const g = gradeAt(Math.max(0, b.d)), vT = Math.max(physicsSpeed(P, g, b.mass, 1 - dr), ramp ? physicsSpeed(0, g, b.mass, 1 - dr) : 0);
+      b.v += (vT - b.v) * (vT > b.v ? 0.22 : 0.3);
+      b.d = Math.min(route.total, b.d + b.v);
+    }
+    pack.t++; for (const b of bots) b.hist.push([pack.t, b.d]);
+  };
+  pack.to = t => { let n = 0; while (pack.t < t && n++ < 20000 && bots.some(b => b.d < route.total)) pack.step(); };
+  return pack;
+}
+function botRival(pack, b) {
+  const tr = b.hist, o = b.o;
+  return { bot: true, name: `${o.name} · ${o.w} W`, short: o.name, col: RV_COLS[(b.i + 2) % RV_COLS.length],
+    distAt: t => { pack.to(Math.ceil(t) + 1); return trackDistAt(tr, t); },
+    timeAt: d => { pack.to(rcT + 2); return trackTimeAt(tr, d); },
+    finishAt: d => { pack.to(pack.t + 4 * 3600); return trackTimeAt(tr, d); } };
 }
 function raceReset() {
+  myV = 0; myDraft = 0;
   rcT = 0; rcAt = performance.now(); rcRate = 0; rcShow = 0; rcHist = [[0, rDist]]; rivals = []; rcPreview = false; raceDone = null; raceMarks = { flamme: null, finish: null }; $('raceRes').hidden = true;
   if (!route) return;
   const info = [];
@@ -1344,7 +1428,8 @@ function raceReset() {
     if (best && best.tr && best.tr.length > 2) { const tr = best.tr; rivals.push({ name: `Your best here (${best.done ? fmtT(Math.round(best.time)) : 'unfinished'})`, short: 'Best you', col: '#ff8a3d', ghost: true, distAt: t => trackDistAt(tr, t), timeAt: d => trackTimeAt(tr, d) }); }
     else info.push('No saved ride on this route yet: finish it once to race your best.');
   }
-  if ($('rvBots').checked) oppList().filter(o => o.on && +o.w > 0).forEach((o, i) => rivals.push(makeBot(o, i + 2)));
+  botPack = null;
+  if ($('rvBots').checked) { const l = oppList().filter(o => o.on && +o.w > 0); if (l.length) { botPack = makePack(l); botPack.bots.forEach(b => rivals.push(botRival(botPack, b))); } }
   raceMarksInit();
   $('rvInfo').textContent = info.join(' ');
 }
@@ -1366,7 +1451,7 @@ function raceAdvance(dt, rate) {
 }
 function raceFinish() {
   const F = raceMarks.finish, h = rcHist, T = trackTimeAt(h, F) ?? rcT;
-  const rows = [{ me: true, t: T }].concat(rivals.map(r => { let t = r.timeAt(F); if (t == null && r.distAt(T + 3600) >= F) t = r.timeAt(F); return { r, t }; }));
+  const rows = [{ me: true, t: T }].concat(rivals.map(r => { let t = r.timeAt(F); if (t == null && r.finishAt) t = r.finishAt(F); else if (t == null && r.distAt(T + 3600) >= F) t = r.timeAt(F); return { r, t }; }));
   rows.sort((a, b) => (a.t ?? 1e9) - (b.t ?? 1e9));
   raceDone = { T, rows, pos: rows.findIndex(x => x.me) + 1 };
   if (rActive && F >= route.total - 1) { rDist = route.total; saveBest(true); $('routeInfo').textContent = `Finished ${route.name} in ${fmtT(rTime)}.`; }
@@ -1403,8 +1488,8 @@ function rivalsRefresh() { const t = rcT, h = rcHist, mk = raceMarks, dn = raceD
 ['rvGpx', 'rvBest', 'rvBots', 'rvLimit'].forEach(id => { try { const v = localStorage.getItem('bikeLive_' + id); if (v != null) { if ($(id).type === 'checkbox') $(id).checked = v === '1'; else $(id).value = v; } } catch (e) {}
   $(id).addEventListener('change', () => { try { localStorage.setItem('bikeLive_' + id, $(id).type === 'checkbox' ? ($(id).checked ? '1' : '0') : $(id).value); } catch (e) {} if (id === 'rvLimit') { raceMarks = { flamme: null, finish: null }; raceMarksInit(); } else rivalsRefresh(); }); });
 // opponents editor (kept on this iPad)
-function oppList() { try { const l = JSON.parse(localStorage.getItem('bikeLiveOpponents') || 'null'); if (Array.isArray(l)) return l; } catch (e) {} return OPP_DEFAULT.map(o => ({ ...o })); }
-function oppSave(l) { try { localStorage.setItem('bikeLiveOpponents', JSON.stringify(l)); } catch (e) {} rivalsRefresh(); }
+function oppList() { try { const l = JSON.parse(localStorage.getItem('bikeLiveOpponents2') || 'null'); if (Array.isArray(l)) return l; } catch (e) {} return OPP_DEFAULT.map(o => ({ ...o })); }
+function oppSave(l) { try { localStorage.setItem('bikeLiveOpponents2', JSON.stringify(l)); } catch (e) {} rivalsRefresh(); }
 function oppRender() {
   const l = oppList(), esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   $('oppTbl').innerHTML = '<tr style="color:var(--muted);text-align:left"><td>Race</td><td>Name</td><td>Watts</td><td>Rider kg</td><td>Surges %</td><td></td></tr>' + l.map((o, i) =>
@@ -1415,7 +1500,7 @@ $('oppTbl').addEventListener('change', e => { const tr = e.target.closest('tr[da
   o[k] = k === 'on' ? e.target.checked : k === 'name' ? (e.target.value.trim() || 'Rider') : Math.max(0, +e.target.value || 0); oppSave(l); });
 $('oppTbl').addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (!b) return; const l = oppList(); l.splice(+b.dataset.del, 1); oppSave(l); oppRender(); });
 $('oppAdd').addEventListener('click', () => { const l = oppList(); l.push({ on: true, name: 'Rider ' + (l.length + 1), w: 150, kg: 75, surge: 6 }); oppSave(l); oppRender(); });
-$('oppReset').addEventListener('click', () => { try { localStorage.removeItem('bikeLiveOpponents'); } catch (e) {} rivalsRefresh(); oppRender(); });
+$('oppReset').addEventListener('click', () => { try { localStorage.removeItem('bikeLiveOpponents2'); } catch (e) {} rivalsRefresh(); oppRender(); });
 // standings: who's ahead, and by how many seconds
 function raceStandings() {
   if (!route || !rivals.length) return null;
@@ -1435,6 +1520,7 @@ function raceStandings() {
 const fmtGap = g => g == null ? '' : (g >= 0 ? '+' : '−') + (Math.abs(g) >= 60 ? Math.floor(Math.abs(g) / 60) + ':' + String(Math.round(Math.abs(g) % 60)).padStart(2, '0') : Math.round(Math.abs(g)) + ' s');
 const ordinal = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
 function renderRace() {
+  $('hDraft').hidden = !(myDraft > 0.02 && rActive); $('hDraftBar').style.width = Math.round(Math.min(1, myDraft / 0.35) * 100) + '%'; $('hDraftTxt').textContent = `💨 slipstream −${Math.round(myDraft * 100)}%`;
   if (raceDone) {
     const rs = raceDone.rows, i0 = Math.max(0, Math.min(rs.length - 5, raceDone.pos - 3));
     $('rvHud').innerHTML = `<div class="pos">${ordinal(raceDone.pos)} of ${rs.length}</div><div style="opacity:.9;margin-bottom:2px">🏁 Finished</div>` + rs.slice(i0, i0 + 5).map((x, k) =>
@@ -1655,7 +1741,66 @@ function sceneryTick() {
 setInterval(sceneryTick, 250);
 
 // ---------- update check: GitHub Pages lets browsers cache the page for a few minutes ----------
-const APP_VER = (document.querySelector('h1 span') || {}).textContent || '';
+const APP_VER = (document.querySelector('header h1 span') || {}).textContent || '';
+// remember the last GPX file on this iPad (IndexedDB), so it can be reused without picking it again
+function gpxDb() { return new Promise(res => { try { const r = indexedDB.open('bikeLiveFiles', 1); r.onupgradeneeded = () => r.result.createObjectStore('f'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); } }); }
+async function gpxRemember(name, text) { const db = await gpxDb(); if (!db) return; try { db.transaction('f', 'readwrite').objectStore('f').put({ name, text }, 'lastGpx'); } catch (e) {} gpxLastUi({ name }); }
+async function gpxRecall() { const db = await gpxDb(); if (!db) return null; return new Promise(res => { try { const r = db.transaction('f').objectStore('f').get('lastGpx'); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); } catch (e) { res(null); } }); }
+function gpxLastUi(v) { const b = $('btnLastGpx'); if (!b) return; b.hidden = !v; if (v) b.textContent = `Use last: ${v.name}`; }
+// ---------- Setup screen first, then the ride screen ----------
+const SX = { gpx: ['c3d', 'g3d', 't3d', 'sv'], climb: ['yt', 'url', 'file'], video: ['yt', 'url', 'file'], free: [] };
+let sxMode = 'gpx';
+(function buildSetup() {
+  $('sxVer').textContent = APP_VER; $('sxBanner').appendChild($('banner'));
+  const bb = $('sxBikeBtns'); ['btnBike', 'btnHr', 'btnDemo'].forEach(id => bb.appendChild($(id))); $('sxBike').appendChild(document.querySelector('.bar'));
+  const rt = $('sxRoute'), gl = $('gpxFile').closest('label');
+  const gw = document.createElement('div'); gw.id = 'sxGpx'; gw.className = 'sx-row'; gw.innerHTML = '<b>GPX file:</b> '; gw.appendChild($('gpxFile')); rt.appendChild(gw); gl.remove();
+  const lb = document.createElement('button'); lb.type = 'button'; lb.id = 'btnLastGpx'; lb.hidden = true; gw.appendChild(lb);
+  lb.onclick = async () => { const v = await gpxRecall(); if (v) { loadRoute(parseGPX(v.text, v.name)); $('sxMsg').textContent = ''; } };
+  gpxRecall().then(v => gpxLastUi(v));
+  const cw = document.createElement('div'); cw.id = 'sxClimb'; cw.className = 'sx-row'; cw.innerHTML = '<b>Climb:</b> '; cw.appendChild($('routeSel')); rt.appendChild(cw);
+  const ri = document.createElement('div'); ri.className = 'small'; ri.style.marginTop = '6px'; ri.appendChild($('routeInfo')); rt.appendChild(ri);
+  const sc = $('sxScenery'); for (const id of ['scLib']) sc.appendChild($(id).parentElement === document.querySelector('.scctl') ? document.querySelector('.scctl') : $(id));
+  ['svRow', 't3Row', 'c3Row', 'g3Row', 'scInfo'].forEach(id => sc.appendChild($(id)));
+  const rc = $('sxRace'), adv = $('sxAdv'); ['rvRow', 'oppEd', 'rvInfo'].forEach(id => rc.insertBefore($(id), adv));
+  $('sxAdvBody').appendChild($('optFlat').closest('.row'));
+})();
+function sxSetMode(m) {
+  sxMode = SX[m] ? m : 'gpx'; try { localStorage.setItem('bikeLiveMode', sxMode); } catch (e) {}
+  document.querySelectorAll('.mode').forEach(b => b.classList.toggle('on', b.dataset.mode === sxMode));
+  $('sxGpx').hidden = sxMode !== 'gpx'; $('sxClimb').hidden = sxMode !== 'climb';
+  $('sxScenery').hidden = sxMode === 'free'; $('sxRace').hidden = sxMode === 'video' || sxMode === 'free';
+  const ok = SX[sxMode]; [...$('scSrc').options].forEach(o => { o.hidden = !ok.includes(o.value); o.disabled = !ok.includes(o.value); });
+  if (ok.length && !ok.includes($('scSrc').value)) $('scSrc').value = ok[0];
+  $('scSrc').dispatchEvent(new Event('change'));
+  $('scLib').hidden = sxMode === 'gpx';
+  if (sxMode === 'climb' && (!route || route.geo)) $('routeSel').onchange();
+  $('sxMsg').textContent = '';
+}
+document.querySelectorAll('.mode').forEach(b => b.addEventListener('click', () => sxSetMode(b.dataset.mode)));
+try { sxSetMode(localStorage.getItem('bikeLiveMode') || 'gpx'); } catch (e) { sxSetMode('gpx'); }
+function showView(v) {   // 'setup' | 'ride' | 'dash'
+  document.body.classList.toggle('view-setup', v === 'setup');
+  const imm = document.body.classList.contains('immersive');
+  if ((v === 'ride') !== imm) $('btnImm').onclick();
+  $('btnGo').textContent = rActive ? 'Back to the ride ▶' : 'Start riding ▶'; $('btnEnd').hidden = !rActive;
+  window.scrollTo(0, 0);
+}
+$('btnGo').onclick = () => {
+  if (sxMode === 'free') { showView('dash'); return; }
+  if (sxMode === 'gpx' && !(route && route.geo)) { $('sxMsg').textContent = 'Choose a GPX file first.'; return; }
+  if (sxMode === 'climb' && (!route || route.geo)) $('routeSel').onchange();
+  if (rActive) { showView('ride'); return; }
+  if (sxMode === 'video' && !$('scUrl').value.trim() && !$('scLib').value && !($('scFile').files || []).length && $('scSrc').value !== 'file') { $('sxMsg').textContent = 'Paste a video link or pick one from the library first.'; return; }
+  $('btnScLoad').click();
+  if (sxMode !== 'video') { $('btnRouteGo').click(); }
+  showView('ride');
+};
+$('btnEnd').onclick = () => { $('btnRouteStop').click(); showView('setup'); };
+$('btnDash').onclick = () => showView('dash');
+$('btnSetup').onclick = () => showView('setup');
+$('btnMenu').onclick = e => { e.stopPropagation(); showView('setup'); };
+
 fetch(location.pathname + '?check=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
   const m = t.match(/font-weight:400">(v\d+)<\/span>/);
   if (m && APP_VER && m[1] !== APP_VER) {

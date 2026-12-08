@@ -743,58 +743,98 @@ export function start(o) {
   const streamTimer = setInterval(stream, 250); stream();
 
   // ----- other riders (ghosts and computer riders): simple low-poly cyclists -----
-  const RM = { skin: new THREE.MeshLambertMaterial({ color: 0xd9a77f }), black: new THREE.MeshLambertMaterial({ color: 0x1d1d1f }), tyre: new THREE.MeshLambertMaterial({ color: 0x1a1a1a }),
-    metal: new THREE.MeshPhongMaterial({ color: 0xb8bcc2, shininess: 80 }), shoe: new THREE.MeshLambertMaterial({ color: 0xf2f2f2 }), glass: new THREE.MeshPhongMaterial({ color: 0x111111, shininess: 120 }) };
-  const RG = { tube: new THREE.CylinderGeometry(1, 1, 1, 10), limb: new THREE.CylinderGeometry(1, 0.82, 1, 14), joint: new THREE.SphereGeometry(1, 12, 8),
-    tyre: new THREE.TorusGeometry(0.335, 0.016, 8, 40), rim: new THREE.TorusGeometry(0.31, 0.01, 6, 40), spoke: new THREE.CylinderGeometry(0.0025, 0.0025, 0.6, 3),
-    head: new THREE.SphereGeometry(0.105, 18, 14), helmet: new THREE.SphereGeometry(0.13, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), torso: new THREE.CapsuleGeometry(0.14, 0.38, 6, 14),
-    saddle: new THREE.CapsuleGeometry(0.045, 0.16, 4, 8), shoe: new THREE.CapsuleGeometry(0.04, 0.14, 4, 8), glasses: new THREE.TorusGeometry(0.075, 0.016, 6, 16, Math.PI) };
-  const Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), tmpA = new THREE.Vector3();
+  // Riders: physically-based materials, so they're lit by the same sun, sky and weather as the scenery.
+  // Each rider is a few merged meshes (body, frame, two wheels) plus moving legs, so a dozen stay cheap to draw.
+  const RM = {
+    body: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0 }),
+    frame: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.55 }),
+    wheel: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 }),
+    shorts: new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.6 }), skin: new THREE.MeshStandardMaterial({ color: 0xc98e6b, roughness: 0.65 }),
+    shoe: new THREE.MeshStandardMaterial({ color: 0xeeeeee, roughness: 0.45 }), crank: new THREE.MeshStandardMaterial({ color: 0x3a3d42, roughness: 0.35, metalness: 0.7 }),
+  };
+  const RMg = Object.fromEntries(Object.entries(RM).map(([k, m]) => { const c = m.clone(); c.transparent = true; c.opacity = 0.55; c.depthWrite = false; return [k, c]; }));   // ghosts
+  const RG = { limb: new THREE.CylinderGeometry(1, 0.78, 1, 12, 1, true), shoe: new THREE.CapsuleGeometry(0.042, 0.15, 4, 10), crank: new THREE.BoxGeometry(0.02, 1, 0.012) };
+  const Y = new THREE.Vector3(0, 1, 0), tmpA = new THREE.Vector3();
   function limb(mesh, a, b, r) { tmpA.subVectors(b, a); const L = tmpA.length(); mesh.position.copy(a).addScaledVector(tmpA, 0.5); mesh.quaternion.setFromUnitVectors(Y, tmpA.normalize()); mesh.scale.set(r, L, r); }
-  function makeRider(col, ghost) {
-    const g = new THREE.Group(), op = ghost ? { transparent: true, opacity: 0.7 } : {};
-    const jersey = new THREE.MeshLambertMaterial({ color: col, ...op }), frameM = new THREE.MeshPhongMaterial({ color: new THREE.Color(col).multiplyScalar(0.75), shininess: 60, ...op });
-    const add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; g.add(m); return m; };
-    const V = (x, y, z) => new THREE.Vector3(x, y, z);
-    const wheels = [];
-    for (const z of [-0.5, 0.5]) {
-      const w = new THREE.Group(); w.position.set(0, 0.34, z); w.rotation.y = Math.PI / 2; g.add(w); wheels.push(w);
-      const t = new THREE.Mesh(RG.tyre, RM.tyre), r = new THREE.Mesh(RG.rim, RM.metal); t.castShadow = true; w.add(t, r);
-      for (let k = 0; k < 12; k++) { const sp = new THREE.Mesh(RG.spoke, RM.metal); sp.rotation.z = k * Math.PI / 6; w.add(sp); }
-    }
-    const P = { hubR: V(0, 0.34, -0.5), hubF: V(0, 0.34, 0.5), bb: V(0, 0.3, -0.05), seat: V(0, 0.84, -0.2), head: V(0, 0.82, 0.36), headLo: V(0, 0.68, 0.4), stem: V(0, 0.9, 0.42) };
-    for (const [a, b, r] of [['hubR', 'bb', 0.014], ['hubR', 'seat', 0.012], ['bb', 'seat', 0.02], ['seat', 'head', 0.019], ['bb', 'headLo', 0.025], ['headLo', 'hubF', 0.015], ['head', 'stem', 0.017]]) limb(add(RG.tube, frameM), P[a], P[b], r);
-    limb(add(RG.tube, RM.black), V(-0.2, 0.9, 0.46), V(0.2, 0.9, 0.46), 0.014);
-    for (const sx of [-1, 1]) limb(add(RG.tube, RM.black), V(sx * 0.2, 0.9, 0.46), V(sx * 0.2, 0.78, 0.5), 0.013);   // drops
-    const sad = add(RG.saddle, RM.black); sad.position.set(0, 0.9, -0.2); sad.rotation.x = Math.PI / 2; sad.scale.set(1.3, 1, 0.6);
-    // rider: leaning torso, head and helmet, arms to the hoods
-    const hip = V(0, 0.95, -0.18), sh = V(0, 1.3, 0.24);
-    const torso = add(RG.torso, jersey); torso.position.copy(hip).lerp(sh, 0.5); torso.quaternion.setFromUnitVectors(Y, tmpA.subVectors(sh, hip).normalize()); torso.scale.set(1.25, 1, 0.85);
-    const head = add(RG.head, RM.skin); head.position.set(0, 1.43, 0.36);
-    const hel = add(RG.helmet, jersey); hel.position.set(0, 1.45, 0.34); hel.rotation.x = 0.35; hel.scale.set(1, 1, 1.25);
-    const gl = add(RG.glasses, RM.glass); gl.position.set(0, 1.44, 0.455); gl.rotation.set(0, 0, Math.PI); gl.scale.set(1.1, 0.5, 1);
+  // merge primitives into one geometry, each with its own colour
+  function builder() {
+    const pos = [], nor = [], col = [], m3 = new THREE.Matrix3(), v = new THREE.Vector3(), c = new THREE.Color();
+    const add = (geo, mtx, hex) => {
+      const g = geo.index ? geo.toNonIndexed() : geo, p = g.attributes.position, n = g.attributes.normal; m3.getNormalMatrix(mtx); c.set(hex);
+      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(mtx); pos.push(v.x, v.y, v.z); v.fromBufferAttribute(n, i).applyMatrix3(m3).normalize(); nor.push(v.x, v.y, v.z); col.push(c.r, c.g, c.b); }
+      if (g !== geo) g.dispose(); geo.dispose();
+    };
+    const tube = (a, b, r, hex, seg = 10) => { tmpA.subVectors(b, a); const L = tmpA.length(), q = new THREE.Quaternion().setFromUnitVectors(Y, tmpA.clone().normalize());
+      add(new THREE.CylinderGeometry(r, r, L, seg), new THREE.Matrix4().compose(a.clone().addScaledVector(tmpA, 0.5), q, new THREE.Vector3(1, 1, 1)), hex); };
+    const at = (geo, x, y, z, hex, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => add(geo, new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz)), hex);
+    const done = () => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeBoundingSphere(); return g; };
+    return { add, tube, at, done };
+  }
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const wheelGeo = (() => {   // tyre, rim, 20 spokes, hub
+    const b = builder();
+    b.add(new THREE.TorusGeometry(0.338, 0.014, 8, 44), new THREE.Matrix4(), '#161616');
+    b.add(new THREE.TorusGeometry(0.312, 0.012, 6, 44), new THREE.Matrix4(), '#2b2e33');
+    for (let k = 0; k < 20; k++) { const a = k / 20 * Math.PI * 2; b.tube(V(Math.cos(a) * 0.03, Math.sin(a) * 0.03, (k % 2 ? 1 : -1) * 0.02), V(Math.cos(a + 0.2) * 0.305, Math.sin(a + 0.2) * 0.305, 0), 0.0022, '#c9ccd2', 3); }
+    b.add(new THREE.CylinderGeometry(0.025, 0.025, 0.1, 10), new THREE.Matrix4().makeRotationX(Math.PI / 2), '#9aa0a8');
+    const g = b.done(); g.rotateY(Math.PI / 2); return g;
+  })();
+  function makeRider(col, ghost, seed) {
+    const r = rng(seed * 7 + 3), g = new THREE.Group(), M2 = ghost ? RMg : RM, jersey = new THREE.Color(col), dark = jersey.clone().multiplyScalar(0.35);
+    const skinTones = ['#e0ac8a', '#c98e6b', '#a8704f', '#8a5a3c', '#f1c3a1'], skin = skinTones[Math.floor(r() * skinTones.length)];
+    const frameCol = ['#1d1f24', '#e9ecef', jersey.getStyle(), '#b71c1c', '#0d47a1'][Math.floor(r() * 5)], helmet = ['#ffffff', '#111111', jersey.getStyle()][Math.floor(r() * 3)];
+    // frame (shiny): geometry of a road bike, forward is +z
+    const fb = builder(), P = { hubR: V(0, 0.34, -0.5), hubF: V(0, 0.34, 0.5), bb: V(0, 0.29, -0.06), seat: V(0, 0.8, -0.18), head: V(0, 0.78, 0.36), headLo: V(0, 0.64, 0.4) };
+    for (const [a, b, rr] of [['hubR', 'bb', 0.013], ['hubR', 'seat', 0.011], ['bb', 'seat', 0.018], ['seat', 'head', 0.017], ['bb', 'headLo', 0.022]]) fb.tube(P[a], P[b], rr, frameCol);
+    fb.tube(P.headLo, V(0, 0.34, 0.48), 0.014, frameCol); fb.tube(P.head, P.headLo, 0.024, frameCol);
+    fb.tube(P.seat, V(0, 0.88, -0.2), 0.012, '#2a2c30'); fb.tube(P.head, V(0, 0.86, 0.44), 0.015, '#2a2c30');
+    fb.tube(V(-0.2, 0.86, 0.44), V(0.2, 0.86, 0.44), 0.013, '#1a1a1a');
+    for (const sx of [-1, 1]) { fb.tube(V(sx * 0.2, 0.86, 0.44), V(sx * 0.2, 0.88, 0.52), 0.013, '#1a1a1a'); fb.tube(V(sx * 0.2, 0.88, 0.52), V(sx * 0.2, 0.74, 0.5), 0.013, '#1a1a1a'); }
+    fb.at(new THREE.CylinderGeometry(0.1, 0.1, 0.008, 28), P.bb.x + 0.05, P.bb.y, P.bb.z, '#3a3d42', 0, 0, Math.PI / 2);   // chainring
+    fb.at(new THREE.CapsuleGeometry(0.035, 0.18, 4, 8), 0, 0.9, -0.21, '#111111', Math.PI / 2, 0, 0, 1.4, 1, 0.55);   // saddle
+    fb.at(new THREE.CylinderGeometry(0.035, 0.035, 0.2, 10), 0, 0.5, 0.12, '#d7dbe0', -0.95, 0, 0);   // bottle
+    const frame = new THREE.Mesh(fb.done(), M2.frame);
+    // body (matte): torso leaning forward, arms bent to the hoods, head up
+    const bb = builder(), hip = V(0, 0.95, -0.17), sh = V(0, 1.27, 0.2), neck = V(0, 1.32, 0.26);
+    { tmpA.subVectors(sh, hip); const L = tmpA.length(), q = new THREE.Quaternion().setFromUnitVectors(Y, tmpA.clone().normalize());
+      bb.add(new THREE.CapsuleGeometry(0.135, L - 0.05, 6, 16), new THREE.Matrix4().compose(hip.clone().lerp(sh, 0.5), q, V(1.3, 1, 0.8)), jersey.getStyle());
+      bb.add(new THREE.SphereGeometry(0.16, 16, 12), new THREE.Matrix4().compose(hip, q, V(1.15, 0.75, 0.95)), '#18181b'); }   // shorts / hips
+    bb.at(new THREE.SphereGeometry(0.075, 12, 8), sh.x, sh.y - 0.01, sh.z - 0.02, jersey.getStyle(), 0, 0, 0, 2.6, 1, 1.1);   // shoulders
+    bb.tube(sh, neck, 0.045, skin, 10);
+    bb.at(new THREE.SphereGeometry(0.1, 18, 14), 0, 1.4, 0.33, skin, 0, 0, 0, 0.92, 1.05, 1.08);   // head
+    bb.at(new THREE.SphereGeometry(0.125, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), 0, 1.415, 0.31, helmet, 0.3, 0, 0, 1, 0.95, 1.3);   // helmet
+    bb.at(new THREE.TorusGeometry(0.07, 0.014, 6, 16, Math.PI), 0, 1.395, 0.425, '#0b0b0b', 0, 0, Math.PI, 1.15, 0.55, 1);   // glasses
     for (const sx of [-1, 1]) {
-      const s0 = V(sx * 0.17, 1.28, 0.22), el = V(sx * 0.21, 1.08, 0.34), hd = V(sx * 0.2, 0.92, 0.45);
-      limb(add(RG.limb, jersey), s0, el, 0.05); limb(add(RG.limb, RM.skin), el, hd, 0.036);
-      for (const [p, r] of [[s0, 0.055], [el, 0.04], [hd, 0.04]]) { const j = add(RG.joint, p === s0 ? jersey : RM.skin); j.position.copy(p); j.scale.setScalar(r); }
+      const s0 = V(sx * 0.19, 1.25, 0.18), el = V(sx * 0.2, 1.05, 0.31), hd = V(sx * 0.2, 0.9, 0.47);
+      bb.tube(s0, el, 0.048, jersey.getStyle(), 12); bb.at(new THREE.SphereGeometry(0.048, 10, 8), el.x, el.y, el.z, skin);
+      bb.tube(el, hd, 0.036, skin, 12); bb.at(new THREE.SphereGeometry(0.042, 10, 8), hd.x, hd.y, hd.z, '#141414', 0, 0, 0, 1, 0.8, 1.4);   // gloves on the hoods
     }
-    const legs = [-1, 1].map(sx => { const L = { sx, thigh: add(RG.limb, RM.black), shin: add(RG.limb, RM.skin), crank: add(RG.tube, RM.metal), knee: add(RG.joint, RM.skin), shoe: add(RG.shoe, RM.shoe), hipJ: add(RG.joint, RM.black) }; L.knee.scale.setScalar(0.05); L.hipJ.scale.setScalar(0.075); return L; });
-    g.userData = { wheels, legs, hip, bb: P.bb };
+    bb.tube(V(0, 1.24, 0.12), V(0, 1.0, -0.12), 0.06, dark.getStyle(), 10);   // jersey panel / pocket shading down the back
+    const body = new THREE.Mesh(bb.done(), M2.body);
+    const wr = new THREE.Mesh(wheelGeo, M2.wheel), wf = new THREE.Mesh(wheelGeo, M2.wheel); wr.position.copy(P.hubR); wf.position.copy(P.hubF);
+    const legs = [-1, 1].map(sx => ({ sx, thigh: new THREE.Mesh(RG.limb, M2.shorts), shin: new THREE.Mesh(RG.limb, M2.skin), shoe: new THREE.Mesh(RG.shoe, M2.shoe), crank: new THREE.Mesh(RG.crank, M2.crank) }));
+    const rig = new THREE.Group(); rig.add(body); g.add(frame, wr, wf, rig);
+    for (const L of legs) { L.shin.material = M2.skin; g.add(L.thigh, L.shin, L.shoe, L.crank); }
+    g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    g.userData = { wheels: [wr, wf], legs, hip, bb: P.bb, rig, sway: r() * 6 };
     return g;
   }
   const _f = new THREE.Vector3(), _h = new THREE.Vector3(), _k = new THREE.Vector3(), _d = new THREE.Vector3(), _n = new THREE.Vector3(), _c = new THREE.Vector3();
   function poseRider(g, d) {
-    const u = g.userData, wheelA = -d / 0.34, crankA = d / (2.13 * 2.6) * Math.PI * 2;
-    for (const w of u.wheels) w.rotation.x = wheelA;
+    const u = g.userData, crankA = d / (2.13 * 2.4) * Math.PI * 2;
+    for (const w of u.wheels) w.rotation.x = d / 0.34;   // rolling forwards
+    // upper body rocks very slightly with the pedal stroke
+    u.rig.rotation.z = Math.sin(crankA) * 0.035; u.rig.position.y = Math.abs(Math.cos(crankA)) * 0.008;
     for (const L of u.legs) {
       const a = crankA + (L.sx > 0 ? 0 : Math.PI);
-      _f.set(L.sx * 0.11, u.bb.y + Math.sin(a) * 0.17, u.bb.z + Math.cos(a) * 0.17); _h.set(L.sx * 0.1, u.hip.y, u.hip.z);
-      const dd = _h.distanceTo(_f), l = 0.45, hgt = Math.sqrt(Math.max(0, l * l - dd * dd / 4));
+      // pedal goes over the top moving forwards (clockwise seen from the right): z = -cos, y = sin
+      _f.set(L.sx * 0.115, u.bb.y + Math.sin(a) * 0.17, u.bb.z - Math.cos(a) * 0.17); _h.set(L.sx * 0.1, u.hip.y + u.rig.position.y, u.hip.z);
+      const dd = Math.min(_h.distanceTo(_f), 0.89), l = 0.45, hgt = Math.sqrt(Math.max(0, l * l - dd * dd / 4));
       _d.subVectors(_f, _h).normalize(); _n.set(0, -_d.z, _d.y).normalize(); if (_n.z < 0) _n.negate();
       _k.copy(_h).lerp(_f, 0.5).addScaledVector(_n, hgt);
-      limb(L.thigh, _h, _k, 0.068); limb(L.shin, _k, _f, 0.045); L.knee.position.copy(_k); L.hipJ.position.copy(_h);
-      limb(L.crank, _c.set(L.sx * 0.08, u.bb.y, u.bb.z), _f, 0.012);
-      L.shoe.position.set(_f.x, _f.y + 0.02, _f.z + 0.03); L.shoe.rotation.set(Math.PI / 2 - 0.15, 0, 0);
+      limb(L.thigh, _h, _k, 0.075); limb(L.shin, _k, _f, 0.05);
+      L.shoe.position.set(_f.x, _f.y + 0.015, _f.z + 0.03); L.shoe.rotation.set(Math.PI / 2 - 0.12 + Math.sin(a) * 0.12, 0, 0);
+      _c.set(L.sx * 0.09, u.bb.y, u.bb.z); limb(L.crank, _c, _f.clone().setX(L.sx * 0.09), 1);
     }
   }
   const riderObjs = new Map();
@@ -846,10 +886,11 @@ export function start(o) {
     list.forEach((rv, k) => {
       const [ax, az] = posXZ(rv.d - 5), [bx, bz] = posXZ(rv.d + 5), L = Math.hypot(bx - ax, bz - az) || 1, dx = (bx - ax) / L, dz = (bz - az) / L;
       let [x, z] = posXZ(rv.d);
+      if (rv.d < 0) { x += dx * rv.d; z += dz * rv.d; }   // on the start grid, behind the line
       const [ox, oz] = laneOffset(x, z, dx, dz); x += ox; z += oz;
-      const side = ((k % 3) - 1) * 0.7; x += dz * side; z -= dx * side;   // spread across the lane
-      if (Math.hypot(x - camX, z - camZ) > 700 || rv.d <= 0.5) { const m0 = riderObjs.get(rv.id); if (m0) m0.visible = false; return; }
-      let m = riderObjs.get(rv.id); if (!m) { m = makeRider(rv.col, rv.ghost); scene.add(m); riderObjs.set(rv.id, m); }
+      const side = ((k % 4) - 1.5) * 0.65 + (Math.floor(k / 4) % 2) * 0.3; x += dz * side; z -= dx * side;   // spread across the lane
+      if (Math.hypot(x - camX, z - camZ) > 700) { const m0 = riderObjs.get(rv.id); if (m0) m0.visible = false; return; }
+      let m = riderObjs.get(rv.id); if (!m) { m = makeRider(rv.col, rv.ghost, rv.id + 1); scene.add(m); riderObjs.set(rv.id, m); }
       seen.add(rv.id); m.visible = true;
       const u = m.userData, v = u.lastD == null || dt <= 0 ? 0 : Math.max(0, Math.min(25, (rv.d - u.lastD) / dt));
       u.v = u.v == null ? v : u.v + (v - u.v) * Math.min(1, dt * 2); u.lastD = rv.d;
@@ -982,7 +1023,8 @@ export function start(o) {
     stop() {
       stopped = true; cancelAnimationFrame(raf); clearInterval(streamTimer);
       for (const k of [...tiles.keys()]) dropTile(k);
-      for (const m of riderObjs.values()) { scene.remove(m); m.traverse(c => { if (c.material && c.material !== RM.skin) c.material.dispose && c.material.dispose(); }); }
+      for (const m of riderObjs.values()) { scene.remove(m); m.traverse(c => { if (c.isMesh && c.geometry !== wheelGeo && !Object.values(RG).includes(c.geometry)) c.geometry.dispose(); }); }
+      Object.values(RMg).forEach(m => m.dispose()); wheelGeo.dispose();
       if (furn) scene.remove(furn); Object.values(RF).forEach(m => m.dispose()); Object.values(T2).forEach(t => t.dispose());
       Object.values(RM).forEach(m => m.dispose()); Object.values(RG).forEach(g => g.dispose()); grass.geometry.dispose(); grass.material.dispose(); rainGeo.dispose(); rain.material.dispose();
       Object.values(M).forEach(m => m.dispose()); Object.values(T).forEach(t => t.dispose && t.dispose()); Object.values(G).forEach(g => g.dispose());
