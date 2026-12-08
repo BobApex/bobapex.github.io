@@ -139,7 +139,7 @@ body.immersive .hud .b{font-size:52px}
   <div class="sx-go"><button class="primary" id="btnGo">Start riding ▶</button><button id="btnEnd" hidden>End ride</button><button id="btnDash">Dashboard</button><span id="sxMsg"></span></div>
 </div>
 <header>
-  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v33</span></h1>
+  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v34</span></h1>
   <button class="primary" id="btnBike">Connect bike</button>
   <button id="btnHr">Connect HR strap</button>
   <button class="primary" id="btnSetup">◀ Setup</button>
@@ -1189,11 +1189,29 @@ function svFrame(i) {
   }
   return svFrameCache.get(key);
 }
+// Look at the picture itself: the sky (bright, blue) belongs at the top. If the bottom third looks
+// much more like sky than the top third, the photo is upside down. Falls back to Mapillary's metadata.
+const svFlip = new Map();
+function svSkyCheck(url) {
+  if (svFlip.has(url)) return svFlip.get(url);
+  const p = new Promise(res => {
+    const im = new Image(); im.crossOrigin = 'anonymous';
+    im.onload = () => { try {
+      const c = document.createElement('canvas'); c.width = 32; c.height = 24; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, 32, 24);
+      const d = g.getImageData(0, 0, 32, 24).data, band = (y0, y1) => { let sc = 0, n = 0; for (let y = y0; y < y1; y++) for (let x = 0; x < 32; x++) { const k = (y * 32 + x) * 4, r = d[k], gg = d[k + 1], b = d[k + 2]; sc += (r + gg + b) / 3 + 0.6 * (b - r); n++; } return sc / n; };
+      const top = band(0, 7), bot = band(17, 24); res(bot - top > 18 ? 180 : top - bot > 18 ? 0 : null);
+    } catch (e) { res(null); } };
+    im.onerror = () => res(null); im.src = url;
+  });
+  svFlip.set(url, p); if (svFlip.size > 200) svFlip.delete(svFlip.keys().next().value);
+  return p;
+}
 function svShow(url, rot) {
   if (url === svShown) return;
   svShown = url;
   const next = $(svFront === 1 ? 'sv2' : 'sv1'), cur = $(svFront === 1 ? 'sv1' : 'sv2');
   next.style.transform = rot === 180 ? 'rotate(180deg)' : '';
+  if ($('svProv').value === 'mly') svSkyCheck(url).then(v => { if (v != null && svShown === url) next.style.transform = v === 180 ? 'rotate(180deg)' : ''; });
   next.onload = () => { if (svShown !== url) return; next.classList.add('on'); cur.classList.remove('on'); svFront = svFront === 1 ? 2 : 1; $('svBadge').hidden = true; };
   next.onerror = () => { if (svShown !== url) return; $('svBadge').textContent = 'No street imagery here'; $('svBadge').hidden = false; };
   next.src = url; svLoads++;
