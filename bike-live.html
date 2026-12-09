@@ -64,6 +64,7 @@ input[type=text]{width:100%;background:var(--bg);color:var(--text);border:1px so
 .hud.tl{top:12px;left:12px}.hud.tc{top:12px;left:50%;transform:translateX(-50%);padding:2px 6px;display:flex;align-items:center;gap:2px}.hud.tc .s{min-width:64px;text-align:center;font-size:13px}.hud.tr{top:12px;right:12px;text-align:right}#oppTbl td{padding:3px 4px}#oppTbl input{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:4px 6px;font:inherit;width:100%}#oppTbl input[type=number]{width:72px}#oppTbl input[type=checkbox]{width:auto}
 .raceres{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45);z-index:5}.raceres[hidden]{display:none}.raceres .box{background:rgba(20,22,28,.92);border-radius:14px;padding:18px 26px;min-width:300px;font-size:16px;line-height:1.6}.raceres h2{margin:0 0 6px;font-size:26px}.raceres .me{color:var(--accent,#ff8a3d);font-weight:600}
 .draft[hidden]{display:none}.draft{display:flex;align-items:center;gap:6px;font-size:13px;margin-top:4px;color:#bfe3ff}.draft .dbar{width:70px;height:7px;border-radius:4px;background:rgba(255,255,255,.18);overflow:hidden}.draft i{display:block;height:100%;width:0;background:linear-gradient(90deg,#7fd3ff,#3db8ff);transition:width .5s}
+.rvov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
 .hud.rv{top:76px;right:12px;font-size:13px;line-height:1.45;padding:6px 10px;min-width:170px}.hud.rv .me{color:var(--accent,#ff8a3d);font-weight:600}.hud.rv .pos{font-size:15px;font-weight:600;margin-bottom:2px}.hud.rv i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}.hud.bl{bottom:12px;left:12px}.hud.br{bottom:12px;right:12px;padding:4px}
 .hud[hidden],.stage .ph[hidden]{display:none}
 .stage .t3d{position:absolute!important;inset:0;width:100%;height:100%}
@@ -139,7 +140,7 @@ body.immersive .hud .b{font-size:52px}
   <div class="sx-go"><button class="primary" id="btnGo">Start riding ▶</button><button id="btnEnd" hidden>End ride</button><button id="btnDash">Dashboard</button><span id="sxMsg"></span></div>
 </div>
 <header>
-  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v34</span></h1>
+  <h1>Bike Live <span style="font-size:12px;color:var(--muted);font-weight:400">v35</span></h1>
   <button class="primary" id="btnBike">Connect bike</button>
   <button id="btnHr">Connect HR strap</button>
   <button class="primary" id="btnSetup">◀ Setup</button>
@@ -168,6 +169,7 @@ body.immersive .hud .b{font-size:52px}
       <div class="ph" id="scPh">Choose some scenery below: paste a YouTube link, an open-licence video link (e.g. Wikimedia Commons), or pick a video file.</div>
       <div class="hud tl"><div><span class="b" id="hSpeed">—</span><span class="u">km/h</span></div><div class="s"><span id="hPower">—</span> W · <span id="hCad">—</span> rpm</div><div class="draft" id="hDraft" hidden><span class="dbar"><i id="hDraftBar"></i></span><span id="hDraftTxt"></span></div></div>
       <div class="hud tc" id="pvHud" hidden><button type="button" data-pv="rew" title="Rewind" aria-label="Rewind">⏪</button><button type="button" data-pv="play" title="Play" aria-label="Play">▶</button><button type="button" data-pv="pause" title="Pause" aria-label="Pause">⏸</button><button type="button" data-pv="ff" title="Fast forward" aria-label="Fast forward">⏩</button><span class="s pvTxt"></span></div>
+      <canvas id="rvOverlay" class="rvov"></canvas>
       <div class="hud rv" id="rvHud" hidden></div>
       <div class="raceres" id="raceRes" hidden></div>
       <div class="hud tr"><div class="s" id="hTime">0:00</div><div class="s" id="hDist">0.00 km</div><div class="s" id="hHr"></div></div>
@@ -1579,6 +1581,69 @@ function rivalsNow() {   // riders who have stopped at the end of the route roll
   if (!route || !rivals.length) return []; const T = raceClock();
   return rivals.map((r, i) => ({ id: i, name: r.short, col: r.col, ghost: !!r.ghost, d: r.distAt(T) })).filter(x => x.d < route.total - 1);
 }
+
+// ---------- Other riders drawn over every scenery mode except Countryside 3D (which has real 3D riders) ----------
+// 3D map modes: placed with the map's own camera. Videos and street photos: placed straight ahead with simple perspective.
+function drawRiderBack(g, x, yG, s, col, ghost, phase, name, near) {   // seen from behind; s = pixels per metre at that distance
+  g.save(); g.globalAlpha = ghost ? 0.55 : 1;
+  const P = (dx, h) => [x + dx * s, yG - h * s];
+  g.fillStyle = 'rgba(0,0,0,0.28)'; g.beginPath(); g.ellipse(x + 0.25 * s, yG, 0.32 * s, 0.07 * s, 0, 0, 7); g.fill();   // shadow
+  g.lineCap = 'round'; g.strokeStyle = '#151515'; g.lineWidth = Math.max(1, 0.045 * s);
+  g.beginPath(); g.moveTo(...P(0, 0.02)); g.lineTo(...P(0, 0.68)); g.stroke();   // rear wheel, edge on
+  for (const sx of [-1, 1]) {   // legs: hip -> knee -> foot, feet going round
+    const a = phase + (sx > 0 ? 0 : Math.PI), fy = 0.3 + Math.sin(a) * 0.17, hip = P(sx * 0.1, 0.95), foot = P(sx * 0.12, fy), knee = P(sx * 0.15, (0.95 + fy) / 2 + 0.06);
+    g.strokeStyle = '#1b1b1e'; g.lineWidth = Math.max(1.5, 0.14 * s); g.beginPath(); g.moveTo(...hip); g.lineTo(...knee); g.stroke();
+    g.strokeStyle = '#c98e6b'; g.lineWidth = Math.max(1.2, 0.09 * s); g.beginPath(); g.moveTo(...knee); g.lineTo(...foot); g.stroke();
+    g.fillStyle = '#eeeeee'; g.beginPath(); g.ellipse(foot[0], foot[1], 0.05 * s, 0.035 * s, 0, 0, 7); g.fill();
+  }
+  g.fillStyle = '#1b1b1e'; g.beginPath(); g.ellipse(...P(0, 0.95), 0.17 * s, 0.1 * s, 0, 0, 7); g.fill();   // shorts
+  g.fillStyle = col; g.beginPath(); g.moveTo(...P(-0.16, 0.98)); g.quadraticCurveTo(...P(-0.24, 1.2), ...P(-0.19, 1.27)); g.lineTo(...P(0.19, 1.27)); g.quadraticCurveTo(...P(0.24, 1.2), ...P(0.16, 0.98)); g.closePath(); g.fill();   // back
+  g.strokeStyle = col; g.lineWidth = Math.max(1.2, 0.08 * s); for (const sx of [-1, 1]) { g.beginPath(); g.moveTo(...P(sx * 0.18, 1.24)); g.lineTo(...P(sx * 0.22, 1.02)); g.stroke(); }   // arms
+  g.fillStyle = '#c98e6b'; g.beginPath(); g.arc(...P(0, 1.36), 0.095 * s, 0, 7); g.fill();
+  g.fillStyle = '#f4f4f4'; g.beginPath(); g.ellipse(...P(0, 1.39), 0.11 * s, 0.085 * s, 0, Math.PI, 0); g.fill();   // helmet
+  g.restore();
+  return near && s > 14 ? { name, x: P(0, 1.62)[0], y: P(0, 1.62)[1], fs: Math.min(14, Math.max(10, s * 0.12)) } : null;
+}
+function overlayProject(rv, myD, W, H) {
+  const gap = rv.d - myD, lat = ((rv.id % 4) - 1.5) * 0.65;
+  if (scKind === 't3d' && map3d && route.geo) {   // MapLibre: where that spot of road is on screen
+    const p = posAt(Math.max(0, rv.d)); let pt; try { pt = map3d.project([p.lon, p.lat]); } catch (e) { return null; }
+    const h = num('t3Cam', 12), back = 4 + h * 1.2, dist = Math.hypot(gap + back, h);
+    const f = H / (2 * Math.tan(((map3d.transform && map3d.transform.fov) || 36.87) * Math.PI / 360)); return { x: pt.x + lat * f / dist, y: pt.y, s: f / dist, dist };
+  }
+  if (scKind === 'g3d' && g3v && window.Cesium && route.geo) {   // Cesium: world position -> window
+    const C = window.Cesium, p = posAt(Math.max(0, rv.d)), hgt = eleAt(rv.d) + (g3Off == null ? 48 : g3Off) + g3Trim;
+    const wp = C.Cartesian3.fromDegrees(p.lon, p.lat, hgt), sc = C.SceneTransforms.worldToWindowCoordinates(g3v.scene, wp); if (!sc) return null;
+    const dist = C.Cartesian3.distance(g3v.camera.positionWC, wp), f = H / (2 * Math.tan((g3v.camera.frustum.fovy || 1) / 2));
+    if (C.Cartesian3.dot(C.Cartesian3.subtract(wp, g3v.camera.positionWC, new C.Cartesian3()), g3v.camera.directionWC) <= 0) return null;
+    return { x: sc.x + lat * f / dist, y: sc.y, s: f / dist, dist };
+  }
+  // videos and street photos: straight down the road, eye 1.5 m up, ~60° view
+  if (gap < 2.5) return null;
+  const f = H * 0.87, hor = H * 0.47, dist = gap; return { x: W / 2 + (lat + 0.6) * f / dist, y: hor + 1.5 * f / dist, s: f / dist, dist };
+}
+let ovOn = false;
+function overlayFrame() {
+  const cv = $('rvOverlay'), stage = $('stage');
+  const want = !!(scKind && scKind !== 'c3d' && route && rivals.length && !$('stage').hidden);
+  if (!want) { if (ovOn) { cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); ovOn = false; } requestAnimationFrame(overlayFrame); return; }
+  ovOn = true;
+  const dpr = Math.min(2, window.devicePixelRatio || 1), W = stage.clientWidth, H = stage.clientHeight;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const myD = routeDNow(), list = rivalsNow().map(rv => ({ rv, pr: rv.d > myD - 1 && rv.d - myD < 250 ? overlayProject(rv, myD, W, H) : null })).filter(x => x.pr && x.pr.s > 1.2 && x.pr.x > -100 && x.pr.x < W + 100 && x.pr.y < H + 50);
+  list.sort((a, b) => b.pr.dist - a.pr.dist);   // far ones first
+  const labels = [];
+  for (const { rv, pr } of list) { const lb = drawRiderBack(g, pr.x, pr.y, Math.min(pr.s, H / 1.8), rv.col, rv.ghost, rv.d / (2.13 * 2.4) * Math.PI * 2, rv.name, pr.dist < 40); if (lb) labels.push(lb); }
+  const used = []; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.6)'; g.fillStyle = '#fff';
+  for (const lb of labels.reverse()) {   // nearest first; skip names that would overlap one already drawn
+    g.font = `600 ${lb.fs}px system-ui, sans-serif`; const w = g.measureText(lb.name).width + 6, r = [lb.x - w / 2, lb.y - lb.fs, lb.x + w / 2, lb.y + 3];
+    if (used.some(u => r[0] < u[2] && r[2] > u[0] && r[1] < u[3] && r[3] > u[1])) continue; used.push(r);
+    g.strokeText(lb.name, lb.x, lb.y); g.fillText(lb.name, lb.x, lb.y);
+  }
+  requestAnimationFrame(overlayFrame);
+}
+requestAnimationFrame(overlayFrame);
 
 // ---------- Countryside 3D (three.js game engine, countryside.js) ----------
 let c3 = null;

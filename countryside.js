@@ -994,6 +994,29 @@ export function start(o) {
   }
 
   // ----- camera follows the rider -----
+  // rear-view mirror: riders behind you are otherwise never on screen
+  const mirCam = new THREE.PerspectiveCamera(38, 16 / 9, 0.3, 6000);
+  const mirLbl = document.createElement('div');
+  mirLbl.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);pointer-events:none;border:2px solid rgba(20,20,20,.85);border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.4);display:none';
+  mirLbl.innerHTML = '<span style="position:absolute;left:6px;bottom:3px;font:600 11px system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px #000">Behind</span>';
+  el.appendChild(mirLbl);
+  let mirOn = false, mirHold = 0;
+  function mirror(w, h, eye) {
+    const list = o.getRivals ? o.getRivals() : [], d0 = o.getD();
+    const near = list.some(rv => rv.d < d0 - 0.5 && rv.d > d0 - 90);
+    mirHold = near ? 2 : Math.max(0, mirHold - 1 / 60); const show = mirHold > 0 && eye <= 5;
+    if (show !== mirOn) { mirOn = show; mirLbl.style.display = show ? 'block' : 'none'; }
+    if (!show) return;
+    const mw = Math.round(Math.min(w * 0.34, 420)), mh = Math.round(mw * 0.32), top = Math.round(Math.max(56, h * 0.09)), left = Math.round((w - mw) / 2);
+    Object.assign(mirLbl.style, { top: top - 2 + 'px', width: mw + 'px', height: mh + 'px' });
+    const [bx, bz] = smoothXZ(camD - 40);
+    mirCam.position.copy(camera.position); mirCam.position.y += 0.15; mirCam.lookAt(bx, heightAt(bx, bz) + 1.3, bz);
+    mirCam.aspect = mw / mh; mirCam.updateProjectionMatrix();
+    const su = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
+    renderer.setScissorTest(true); renderer.setViewport(left, h - top - mh, mw, mh); renderer.setScissor(left, h - top - mh, mw, mh);
+    renderer.render(scene, mirCam);
+    renderer.setScissorTest(false); renderer.setViewport(0, 0, w, h); renderer.shadowMap.autoUpdate = su;
+  }
   let frameN = 0; let last = performance.now(), look = null, eyeY = null, raf = 0, camLean = 0, camV = 0; const lane = [0, 0];
   const smoothXZ = d => { let sx = 0, sz = 0; for (const k of [-10, -5, 0, 5, 10]) { const [x, z] = posXZ(d + k); sx += x; sz += z; } return [sx / 5, sz / 5]; };
   function frame(now) {
@@ -1029,6 +1052,7 @@ export function start(o) {
     updateRiders(dt, cx, cz);
     if ((frameN = (frameN + 1) % 30) === 0) updateFurniture();
     renderer.render(scene, camera);
+    mirror(w, h, eye);
   }
   setWeather(o.weather || 'sunny');
   raf = requestAnimationFrame(frame);
@@ -1036,7 +1060,7 @@ export function start(o) {
   return {
     setWeather,
     stop() {
-      stopped = true; cancelAnimationFrame(raf); clearInterval(streamTimer);
+      stopped = true; cancelAnimationFrame(raf); mirLbl.remove(); clearInterval(streamTimer);
       for (const k of [...tiles.keys()]) dropTile(k);
       for (const m of riderObjs.values()) { scene.remove(m); m.traverse(c => { if (c.isMesh && c.geometry !== wheelGeo && !Object.values(RG).includes(c.geometry)) c.geometry.dispose(); }); }
       Object.values(RMg).forEach(m => m.dispose()); wheelGeo.dispose();
